@@ -119,12 +119,13 @@ def job_schedule(con) -> None:
 
 # ---------------------------------------------------------------- injuries
 
-def job_injuries(con, max_reports: int = 200) -> None:
+def job_injuries(con, max_reports: int = 200, links: list[str] | None = None) -> None:
     """Download every listed injury report not yet stored, and store its player rows."""
-    page = CFG["injury_report"]["season_page"]
-    html = requests.get(page, headers=UA, timeout=30).text
-    links = sorted(set(re.findall(r"https?://[^\"' ]+Injury-Report_[^\"' ]+\.pdf", html)),
-                   key=report_time_from_url)
+    if links is None:
+        page = CFG["injury_report"]["season_page"]
+        html = requests.get(page, headers=UA, timeout=30).text
+        links = re.findall(r"https?://[^\"' ]+Injury-Report_[^\"' ]+\.pdf", html)
+    links = sorted(set(links), key=report_time_from_url)
     raw_dir = ROOT / CFG["paths"]["raw_dir"] / "injury_report"
     raw_dir.mkdir(parents=True, exist_ok=True)
     m = matcher(con)
@@ -164,6 +165,40 @@ def job_injuries(con, max_reports: int = 200) -> None:
         time.sleep(0.5)
     if new == 0:
         log("injuries", "info", "no new reports")
+
+
+def job_injuries_backfill(con, now: datetime | None = None) -> None:
+    """Fallback: fetch 15-minute reports missed in the last hours (older PDFs stay online)."""
+    now = now or utc_now()
+    hours = CFG["logger"]["injury_backfill_hours"]
+    raw_dir = ROOT / CFG["paths"]["raw_dir"] / "injury_report"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    missing_file = ROOT / CFG["paths"]["data_dir"] / "injury_reports_not_published.txt"
+    known_missing = set(missing_file.read_text().split()) if missing_file.exists() else set()
+    from .injuries import ET
+    t = (now - timedelta(hours=hours)).astimezone(ET).replace(second=0, microsecond=0)
+    t = t.replace(minute=t.minute - t.minute % 15)
+    end = (now - timedelta(hours=1)).astimezone(ET)      # the newest slots may not be published yet
+    slots = []
+    while t <= end:
+        name = f"Injury-Report_{t:%Y-%m-%d_%I_%M%p}.pdf"
+        if not (raw_dir / name).exists() and name not in known_missing:
+            slots.append(name)
+        t += timedelta(minutes=15)
+    if not slots:
+        log("injuries-backfill", "info", "no missed reports")
+        return
+    urls, not_pub = [], []
+    for name in slots:
+        url = f"https://ak-static.cms.nba.com/referee/injury/{name}"
+        r = requests.head(url, headers=UA, timeout=30)
+        (urls if r.status_code == 200 else not_pub).append(url if r.status_code == 200 else name)
+        time.sleep(0.3)
+    with open(missing_file, "a") as f:
+        f.writelines(n + "\n" for n in not_pub)
+    if urls:
+        job_injuries(con, links=urls)
+    log("injuries-backfill", "info", f"{len(urls)} missed reports fetched; {len(not_pub)} slots had no report")
 
 
 # ---------------------------------------------------------------- pick-time odds (The Odds API)
@@ -328,7 +363,9 @@ class OddsPapi:
 
 
 def closing_lines(hist: dict, markets: dict, tip: datetime) -> list[dict]:
-    """Last price before tip-off for each player/line where Over and Under were both active."""
+    """Last price before `tip` for each player/line where Over and Under were both active.
+
+    Pass tip-off for closing lines, or an earlier time to rebuild the prices as they stood then."""
     rows = []
     for book, b in hist.get("bookmakers", {}).items():
         for mid, mk in b.get("markets", {}).items():
@@ -358,8 +395,10 @@ def job_closing(con, now: datetime | None = None) -> None:
     now = now or utc_now()
     lb = CFG["logger"]["closing_lookback_days"]
     todo = con.execute("""SELECT * FROM games g WHERE tip_utc <= ? AND tip_utc >= ?
-                          AND NOT EXISTS (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id
-                                          AND s.source = 'oddspapi' AND s.snapshot_type = 'closing')
+                          AND (NOT EXISTS (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id
+                                               AND s.source = 'oddspapi' AND s.snapshot_type = 'closing')
+                               OR NOT EXISTS (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id
+                                              AND s.snapshot_type IN ('pick', 'backfill')))
                           ORDER BY tip_utc""",
                        (iso(now - timedelta(hours=CFG["logger"]["results_after_hours"])),
                         iso(now - timedelta(days=lb)))).fetchall()
@@ -413,16 +452,31 @@ def job_closing(con, now: datetime | None = None) -> None:
             log("closing", "gap", "no pre-tip player points lines with both sides", g["game_id"])
             con.commit()
             continue
-        for x in rows:
-            raw_name = names.get(x["player_id"], f"oddspapi:{x['player_id']}")
-            pid, _ = m.match(raw_name, (g["home"], g["away"]))
-            con.execute("""INSERT OR IGNORE INTO odds_snapshots (source, snapshot_type, game_id, bookmaker,
-                           market, player_name_raw, player_id, line, over_price, under_price, price_time_utc,
-                           fetched_utc, raw_path, raw_sha256)
-                           VALUES ('oddspapi', 'closing', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                        (g["game_id"], x["bookmaker"], f"playertotals-points:{x['market_id']}", raw_name, pid,
-                         x["line"], x["over"], x["under"], x["price_time"].replace("+00:00", "Z"), fetched,
-                         rel(path), digest))
+
+        def store(kind, xs):
+            for x in xs:
+                raw_name = names.get(x["player_id"], f"oddspapi:{x['player_id']}")
+                pid, _ = m.match(raw_name, (g["home"], g["away"]))
+                con.execute("""INSERT OR IGNORE INTO odds_snapshots (source, snapshot_type, game_id, bookmaker,
+                               market, player_name_raw, player_id, line, over_price, under_price, price_time_utc,
+                               fetched_utc, raw_path, raw_sha256)
+                               VALUES ('oddspapi', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (kind, g["game_id"], x["bookmaker"], f"playertotals-points:{x['market_id']}", raw_name,
+                             pid, x["line"], x["over"], x["under"], iso(parse_utc(x["price_time"])),
+                             fetched, rel(path), digest))
+
+        has_closing = con.execute("""SELECT 1 FROM odds_snapshots WHERE game_id = ? AND source = 'oddspapi'
+                                     AND snapshot_type = 'closing' LIMIT 1""", (g["game_id"],)).fetchone()
+        if not has_closing:
+            store("closing", rows)
+        has_pick = con.execute("""SELECT 1 FROM odds_snapshots WHERE game_id = ? AND snapshot_type = 'pick'
+                                  LIMIT 1""", (g["game_id"],)).fetchone()
+        if not has_pick:   # fallback: the PC was off at pick time
+            mins = CFG["logger"]["backfill_minutes_before_tip"]
+            back = closing_lines(hist, markets, tip - timedelta(minutes=mins))
+            store("backfill", back)
+            log("closing", "gap", f"no pick-time snapshot (PC off or job missed); backfilled {len(back)} lines "
+                                  f"as of {mins} min before tip-off from OddsPapi history", g["game_id"])
         con.commit()
         by_book = {}
         for x in rows:
@@ -459,11 +513,12 @@ def job_rematch(con) -> None:
 # ---------------------------------------------------------------- CLI
 
 JOBS = {"schedule": job_schedule, "injuries": job_injuries, "pick-odds": job_pick_odds,
-        "results": job_results, "closing": job_closing, "rematch": job_rematch}
+        "results": job_results, "closing": job_closing, "injuries-backfill": job_injuries_backfill,
+        "rematch": job_rematch}
 # pick: run often before tip-off (free calls plus 1 Odds API credit per game).
 # settle: run once a day (closing spends 1 OddsPapi request per run).
 GROUPS = {"pick": ["injuries", "pick-odds"],
-          "settle": ["schedule", "results", "closing", "rematch"],
+          "settle": ["schedule", "results", "closing", "injuries-backfill", "rematch"],
           "run": list(JOBS)}
 
 

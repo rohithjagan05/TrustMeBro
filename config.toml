@@ -37,4 +37,6 @@ season_page = "https://official.nba.com/nba-injury-report-2026-27-season/"
 [logger]
 game_id_prefixes = ["002", "004", "005", "006"]   # regular season, playoffs, play-in, NBA Cup final
 results_after_hours = 3             # look for box scores and closing lines this long after tip-off
-closing_lookback_days = 5
+closing_lookback_days = 7         # catch up on games missed while the PC was off
+backfill_minutes_before_tip = 60  # fallback pick-time price rebuilt from OddsPapi history (never a pick)
+injury_backfill_hours = 48        # fetch missed injury reports this far back

@@ -162,3 +162,76 @@ def test_nfr04_pick_odds_stops_at_monthly_budget(monkeypatch, tmp_path):
     assert len(calls) == 1 and calls[0].endswith("/events")          # only the free call was made
     assert "budget" in (tmp_path / "run_log.jsonl").read_text()        # the gap has a logged reason
     assert con.execute("SELECT COUNT(*) FROM odds_snapshots").fetchone()[0] == 0
+
+
+# ---------------------------------------------------------------- fallback: backfill when the PC was off
+
+# Prices at 22:30 (before the 23:00 backfill cut-off) and 23:40 (after it, before tip-off).
+FAKE_HIST_BACKFILL = {"bookmakers": {"fakebook": {"markets": {"900": {"outcomes": {
+    "900": {"players": {"77": [_p("2026-12-16T22:30:00Z", 1.95), _p("2026-12-16T23:40:00Z", 1.90)]}},
+    "901": {"players": {"77": [_p("2026-12-16T22:30:00Z", 1.85), _p("2026-12-16T23:40:00Z", 1.90)]}}}}}}}}
+
+
+class FakeOddsPapi:
+    key = "FAKE_KEY"
+
+    def __init__(self):
+        self.calls = []
+
+    def call(self, path, params):
+        self.calls.append(path)
+        body = {"fixtures": [{"fixtureId": "FAKE_FX", "participant1Name": "Boston Celtics",
+                              "participant2Name": "Washington Wizards", "startTime": "2026-12-17T00:00:00Z",
+                              "trueStartTime": "2026-12-17T00:00:00Z"}],
+                "historical-odds": FAKE_HIST_BACKFILL,
+                "account": {"subscriptions": [{"request_count": 1, "request_limit": 250}]}}[path]
+        return FakeResp(body, 0)
+
+    def cached(self, path, params, name, max_age_days):
+        if name == "markets":
+            return [{**FAKE_MARKETS["900"], "marketId": 900, "marketType": "playertotals-points", "period": "result"}]
+        return {"participants": {"1": {"players": [{"playerId": 77, "playerName": "Player, Fake"}]}}}
+
+
+def _closing_setup(monkeypatch, tmp_path, with_pick):
+    con = dbmod.connect(":memory:")
+    con.execute("INSERT INTO games VALUES ('FAKE3','2026-12-16','2026-12-17T00:00:00Z','BOS','WAS',3,"
+                "NULL,NULL,NULL,'2026-12-16T00:00:00Z')")
+    if with_pick:
+        con.execute("""INSERT INTO odds_snapshots (source, snapshot_type, game_id, bookmaker, market, player_name_raw,
+                       line, over_price, under_price, price_time_utc, fetched_utc, raw_path, raw_sha256)
+                       VALUES ('odds_api','pick','FAKE3','fakebook','player_points','Fake Player',20.5,1.9,1.9,
+                       '2026-12-16T23:00:00Z','2026-12-16T23:00:00Z','FAKE.json','0')""")
+    api = FakeOddsPapi()
+    monkeypatch.setattr(lg, "OddsPapi", lambda: api)
+    monkeypatch.setattr(lg, "save_raw", lambda *a, **k: tmp_path / "FAKE_raw.json.gz")
+    monkeypatch.setattr(lg, "sha256", lambda p: "0" * 64)
+    monkeypatch.setattr(lg, "rel", lambda p: "FAKE_raw.json.gz")
+    monkeypatch.setitem(lg.CFG["paths"], "run_log", str(tmp_path / "run_log.jsonl"))
+    return con
+
+
+def _counts(con):
+    return dict(con.execute("SELECT snapshot_type, COUNT(*) FROM odds_snapshots GROUP BY 1").fetchall())
+
+
+def test_nfr03_backfill_only_when_pick_missing_and_closing_stored_once(monkeypatch, tmp_path):
+    now = datetime(2026, 12, 17, 6, 0, tzinfo=timezone.utc)
+    con = _closing_setup(monkeypatch, tmp_path, with_pick=False)
+    lg.job_closing(con, now=now)
+    first = _counts(con)
+    assert first["closing"] == 1 and first["backfill"] == 1
+    lg.job_closing(con, now=now)                       # second run must not duplicate anything
+    assert _counts(con) == first
+    back = con.execute("SELECT * FROM odds_snapshots WHERE snapshot_type = 'backfill'").fetchone()
+    assert back["price_time_utc"] == "2026-12-16T22:30:00Z"   # only prices from 60+ min before tip-off
+    assert (back["over_price"], back["under_price"]) == (1.95, 1.85)
+    close = con.execute("SELECT * FROM odds_snapshots WHERE snapshot_type = 'closing'").fetchone()
+    assert (close["over_price"], close["under_price"]) == (1.90, 1.90)
+    assert "no pick-time snapshot" in (tmp_path / "run_log.jsonl").read_text()
+
+
+def test_nfr03_no_backfill_when_pick_snapshot_exists(monkeypatch, tmp_path):
+    con = _closing_setup(monkeypatch, tmp_path, with_pick=True)
+    lg.job_closing(con, now=datetime(2026, 12, 17, 6, 0, tzinfo=timezone.utc))
+    assert _counts(con) == {"pick": 1, "closing": 1}

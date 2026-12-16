@@ -12,8 +12,10 @@ Register-ScheduledTask -TaskName "NBA Edge pick" -Trigger $pickTrigger -Settings
     -Action (New-ScheduledTaskAction -Execute $cmd -Argument "pick" -WorkingDirectory $root) `
     -Description "NBA Edge Phase 1: injury reports and pick-time odds" | Out-Null
 
-# Settle: daily at 14:00 local time (IST): schedule, results, closing lines, name re-matching.
-Register-ScheduledTask -TaskName "NBA Edge settle" -Trigger (New-ScheduledTaskTrigger -Daily -At "14:00") -Settings $settings `
+# Settle: daily at 13:00 and 20:00 local time (IST): schedule, results, closing lines, pick-price backfill,
+# missed injury reports, name re-matching. The 20:00 run is the fallback if the PC was off at 13:00.
+$settleTriggers = @((New-ScheduledTaskTrigger -Daily -At "13:00"), (New-ScheduledTaskTrigger -Daily -At "20:00"))
+Register-ScheduledTask -TaskName "NBA Edge settle" -Trigger $settleTriggers -Settings $settings `
     -Action (New-ScheduledTaskAction -Execute $cmd -Argument "settle" -WorkingDirectory $root) `
     -Description "NBA Edge Phase 1: results, closing lines, schedule" | Out-Null
 
