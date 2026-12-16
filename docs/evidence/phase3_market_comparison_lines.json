@@ -1,0 +1,12 @@
+{
+ "games": 936,
+ "pick_players": 10974,
+ "pick_under_2_books": 5329,
+ "close_players": 11256,
+ "close_under_2_books": 6075,
+ "games_with_lines": 526,
+ "pick_did_not_play": 170,
+ "pick_unmatched": 133,
+ "close_did_not_play": 140,
+ "close_unmatched": 161
+}
