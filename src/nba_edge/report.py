@@ -102,7 +102,8 @@ def build(con, game_date: str) -> str:
     out = [f"# NBA Edge daily report: US game date {game_date}",
            "",
            f"Generated {ist(datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'))} IST. Virtual money only. "
-           "Phase 2: comparison portfolios only; the model arrives in Phase 3.",
+           "Main ledger: comparison portfolios (model portfolio arrives in Phase 4). Model-only ledger (FR-15) "
+           f"is separate, below. Model's board for every line: data/boards/{game_date}.md.",
            ""]
     problems = verify(con)
     out += [f"Ledger hash chain: {'intact' if not problems else 'BROKEN: ' + '; '.join(problems[:3])}", ""]
@@ -174,6 +175,8 @@ def build(con, game_date: str) -> str:
                 f"- Mean CLV (median of closing books, same line): "
                 f"{'-' if not clvs else f'{mean(clvs):+.1%} over {len(clvs)} bets'}", ""]
 
+    out += model_only_section(con, game_date)
+
     cal = calibration(con)
     out += ["## Calibration: market fair probability at pick time (all games logged so far)", ""]
     if cal["n"]:
@@ -192,6 +195,45 @@ def build(con, game_date: str) -> str:
                 gaps.append(f"- {ist(r['utc'])} {r['job']}: {r['msg']} ({r['game_id']})")
     out += ["", "## Data gaps for these games", ""] + (gaps or ["None."])
     return "\n".join(out) + "\n"
+
+
+def model_only_section(con, game_date: str) -> list[str]:
+    """FR-15: separate ledger, never mixed with the main one."""
+    out = ["## Model-only ledger (FR-15, separate ₹500)", "",
+           "The day's 5 biggest model-to-market gaps, flat ₹10, at most 2 per game (from US 17 Dec). Picks are taken "
+           "game by game as pick-time odds arrive, so earlier games have priority. Model probabilities at the "
+           "extremes are overconfident (Phase 3 calibration); EV shown is the model's own claim.", ""]
+    picks = con.execute("SELECT * FROM model_only_picks WHERE game_date_us = ? ORDER BY locked_utc, pick_id",
+                        (game_date,)).fetchall()
+    sett = lambda pid: con.execute("SELECT kind, amount FROM model_only_ledger WHERE pick_id = ? AND kind != 'stake'",
+                                   (pid,)).fetchone()
+    if picks:
+        out += ["| Locked (IST) | Player | Bet | Book | Odds | Model prob | Gap and reason | Stake | Result | P/L | CLV median |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for p in picks:
+            s = sett(p["pick_id"])
+            res, pl = (s["kind"], s["amount"] - p["stake"]) if s else ("open", None)
+            c_med = clv(con, p)[1]
+            out.append(f"| {ist(p['locked_utc'])} | {p['player_name']} | {p['side']} {p['line']} | {p['bookmaker']} "
+                       f"| {p['price']} | {p['prob']:.3f} | {p['reason'].removeprefix('FR-15: ')} | ₹{p['stake']:.2f} "
+                       f"| {res} | {'-' if pl is None else f'₹{pl:+.2f}'} | {'-' if c_med is None else f'{c_med:+.1%}'} |")
+    else:
+        out.append("No model-only bets on this date.")
+    dep = con.execute("SELECT COALESCE(SUM(amount), 0) FROM model_only_ledger WHERE kind = 'deposit'").fetchone()[0]
+    if not dep:
+        return out + ["", "- Not started yet.", ""]
+    allp = con.execute("SELECT * FROM model_only_picks").fetchall()
+    done = [(p, sett(p["pick_id"])) for p in allp]
+    done = [(p, s) for p, s in done if s]
+    bal = balance(con, "model_only", "model_only")
+    open_stakes = sum(p["stake"] for p in allp if not sett(p["pick_id"]))
+    clvs = [c for c in (clv(con, p)[1] for p, s in done if s["kind"] in ("win", "loss")) if c is not None]
+    return out + ["", f"- Balance ₹{bal:.2f} (deposited ₹{dep:.0f}, ₹{open_stakes:.2f} in open bets); "
+                      f"P/L ₹{bal + open_stakes - dep:+.2f} on settled bets",
+                  f"- Bets: {len(allp)} placed, {len(done)} settled "
+                  f"({', '.join(f'{k} {v}' for k, v in Counter(s['kind'] for _, s in done).items()) or 'none'})",
+                  f"- Mean CLV (median of closing books, same line): "
+                  f"{'-' if not clvs else f'{mean(clvs):+.1%} over {len(clvs)} bets'}", ""]
 
 
 def write(con, game_date: str):

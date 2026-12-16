@@ -78,3 +78,13 @@ def test_fr15_rejects_after_tip(con):
     with pytest.raises(Exception):
         MO.decide_game(con, g, board("G1", [(1, "P1", 10.5, .80)]), NOW)
     assert con.execute("SELECT COUNT(*) FROM model_only_picks").fetchone()[0] == 0
+
+
+def test_fr15_report_shows_model_only_ledger_separately(con):
+    from nba_edge.report import build
+    g = setup(con, "G1", "2021-01-11T00:00:00Z", [(1, "P1", 10.5, 1.91, 1.91)])
+    MO.decide_game(con, g, board("G1", [(1, "P1", 10.5, .80)]), NOW)
+    md = build(con, DATE)
+    sec = md[md.index("## Model-only ledger"):md.index("## Calibration")]
+    assert "P1" in sec and "Over 10.5" in sec and "Balance ₹490.00" in sec
+    assert "earlier games have priority" in sec
