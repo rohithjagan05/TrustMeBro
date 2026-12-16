@@ -1,0 +1,11 @@
+tip_ist,matchup,player,side,line,price,book,market_p,model_p,blend_p,ev,model_mean,recent_avg_l10,own_status,rank
+07:00,MIL@HOU,Marcus Smart,Over,7.5000,2.0000,betmgm,0.5141,0.6090,0.5378,0.0756,9.3426,5.4000,not listed,1
+06:30,NYK@NOP,Saddiq Bey,Over,8.5000,1.9400,fanduel,0.5073,0.6701,0.5480,0.0631,11.5729,9.9000,not listed,2
+06:30,NYK@NOP,Yves Missi,Over,4.5000,2.1000,betmgm,0.4800,0.5840,0.5060,0.0626,5.6521,4.6000,not listed,3
+06:30,SAC@OKC,Isaiah Hartenstein,Under,8.5000,1.8700,betmgm,0.5310,0.6684,0.5654,0.0572,6.7384,6.7000,Questionable,4
+05:30,PHX@DET,Dejounte Murray,Under,12.5000,1.9100,draftkings,0.5026,0.6929,0.5502,0.0508,9.6240,11.3000,not listed,5
+06:00,DAL@BKN,Noah Clowney,Over,9.5000,2.0000,fanduel,0.4794,0.6628,0.5252,0.0505,12.5716,11.9000,not listed,6
+05:30,CLE@ORL,Jalen Suggs,Under,14.5000,1.9300,draftkings,0.5073,0.6536,0.5439,0.0497,11.9479,11.1000,not listed,7
+05:30,PHX@DET,Jordan Goodwin,Under,8.5000,1.9300,draftkings,0.5080,0.6441,0.5420,0.0461,7.0011,6.7000,not listed,8
+06:00,DAL@BKN,Egor Demin,Over,8.5000,1.9800,fanduel,0.4993,0.6068,0.5262,0.0418,10.7381,10.0000,not listed,9
+05:30,WAS@BOS,Payton Pritchard,Under,16.5000,1.8700,betmgm,0.5100,0.6876,0.5544,0.0367,12.9871,13.8000,Available,10

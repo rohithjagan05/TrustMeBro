@@ -3,7 +3,9 @@
 NOT part of any ledger or exit check. Writes trials/<date>_points_trial.csv and reads the
 official database only to match player names. Raw odds responses go to data/raw/trial_odds_api/.
 
-Usage: .venv/Scripts/python trials/trial_points.py 2026-12-16
+Usage: .venv/Scripts/python trials/trial_points.py 2026-12-16 [suffix]
+Run 1 (02:17 IST, model v1, raw P(Over)) wrote <date>_points_trial.csv. Later runs take a suffix
+and use the model's calibrated P(Over) plus injury-report context.
 """
 import sqlite3
 import sys
@@ -25,9 +27,10 @@ from nba_edge.model import VERSION, PointsModel, p_over
 from nba_edge.names import Matcher
 
 DATE = sys.argv[1]
+SUFFIX = sys.argv[2] if len(sys.argv) > 2 else ""
 CFG = load_config()
 OC = CFG["odds_api"]
-OUT = ROOT / "trials" / f"{DATE}_points_trial.csv"
+OUT = ROOT / "trials" / f"{DATE}_points_trial{'_' + SUFFIX if SUFFIX else ''}.csv"
 now = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 con = sqlite3.connect(f"file:{ROOT / CFG['paths']['database']}?mode=ro", uri=True)
@@ -111,7 +114,14 @@ for b in board.itertuples():
     tonight.append(dict(season="2026-27", game_id=b.game_id, game_date=DATE, player_id=int(b.player_id),
                         player_name=b.player, team=team, home=int(team == home), opp=away if team == home else home,
                         minutes=1.0, points=0, fga=0, fta=0, fg3a=0, tov=0, oreb=0, ast=0, inferred_dnp=0))
+# Tonight's team games must exist in the team history too, or pace and opponent-defence features are blank
+# (found 17 Dec 2026 in run v3). Their stats are left empty; team features use only earlier games.
+tonight_teams = [dict(season="2026-27", game_id=g["game_id"], game_date=DATE, team=t, opp=o)
+                 for g in games for t, o in ((g["home"], g["away"]), (g["away"], g["home"]))]
+tg = pd.concat([tg, pd.DataFrame(tonight_teams)], ignore_index=True)
 X = F.build(pd.concat([pg, pd.DataFrame(tonight)], ignore_index=True), tg)
+blank = X[X["game_date"] == DATE][["team_pace_l10", "opp_pace_l10", "opp_drtg_l10"]].isna().any(axis=1).sum()
+print(f"tonight rows with blank team features: {blank}")
 hist = X[(X["game_date"] < DATE) & (X["career_games"] >= 5) & X["pts_l10"].notna()]
 fit_df, calib = hist[hist["season"] != "2026-27"], hist[hist["season"] == "2026-27"]
 model = PointsModel().fit(fit_df, calib)
@@ -119,9 +129,10 @@ T = X[(X["game_date"] == DATE)].merge(board[["game_id", "player_id", "line"]].dr
 ok = T[(T["career_games"] >= 5) & T["pts_l10"].notna()].copy()
 pmf = model.pmf(ok)
 ok["model_mean"] = pmf @ np.arange(pmf.shape[1])
-ok["model_p_over"] = p_over(pmf, ok["line"].to_numpy())
+ok["model_p_over_raw"] = p_over(pmf, ok["line"].to_numpy())
+ok["model_p_over"] = model.p_over(ok, ok["line"].to_numpy()) if SUFFIX else ok["model_p_over_raw"]
 ok["recent_avg_l10"] = ok["pts_l10"]
-board = board.merge(ok[["game_id", "player_id", "model_mean", "model_p_over", "recent_avg_l10"]],
+board = board.merge(ok[["game_id", "player_id", "model_mean", "model_p_over_raw", "model_p_over", "recent_avg_l10"]],
                     on=["game_id", "player_id"], how="left")
 
 # 3. Lean and gap, then save.
@@ -130,6 +141,19 @@ board["lean"] = np.where(board["model_p_over"].isna(), "no prediction",
 board["gap_vs_market"] = board["model_p_over"] - board["fair_over"]
 board["no_prediction_reason"] = np.where(board["player_id"].isna(), "name not matched",
                                 np.where(board["model_p_over"].isna(), "fewer than 5 earlier games or team mismatch", ""))
+# Expected value at the best price for each side (FR-06 formula; half-point lines, no push).
+board["ev_over"] = board["model_p_over"] * board["best_over"] - 1
+board["ev_under"] = (1 - board["model_p_over"]) * board["best_under"] - 1
+# Injury context from the latest official report already logged (the model itself does not use it).
+rep_time = con.execute("SELECT MAX(report_time_utc) FROM injuries WHERE game_date_us = ?", (DATE,)).fetchone()[0]
+inj = pd.read_sql_query("SELECT player_id, team, status FROM injuries WHERE report_time_utc = ? AND game_date_us = ?",
+                        con, params=(rep_time, DATE))
+own = inj.dropna(subset=["player_id"]).set_index("player_id")["status"]
+board["injury_report_utc"] = rep_time
+board["own_status"] = board["player_id"].map(lambda x: own.get(int(x), "not listed") if pd.notna(x) else "")
+board["team_tricode"] = board["player_id"].map(lambda x: last_team.get(int(x)) if pd.notna(x) else None)
+out_by_team = inj[inj["status"] == "Out"].groupby("team").size()
+board["teammates_out"] = board["team_tricode"].map(lambda t: int(out_by_team.get(t, 0)) if t else None)
 board["saved_utc"] = now()
 board["model_version"] = VERSION
 board["code_version"] = code_version()
