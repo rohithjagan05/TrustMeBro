@@ -105,6 +105,15 @@ Version 1 is a Python batch pipeline with a local database and no web app.
 | One player | One bet per day |
 | Stop and review | Bankroll 30% below its peak |
 
+**Main line:** for each book and player, the line whose Over and Under prices are closest to each other.
+
+**Settlement (FR-11):** a bet is void (stake returned) if the player played 0 minutes or has no box-score row. A whole-number line that lands exactly is a push (stake returned).
+
+**Comparison portfolios (FR-13):** each starts with its own ₹500 virtual bankroll.
+
+- Market-only: best price across books at the consensus main line, against the consensus fair probability (median of the books' de-margined prices). Same minimum expected value and stake rules as the model.
+- Random: 5 random eligible picks (random game, player and side) per game day at a flat 1% of the starting bankroll (₹5). Once the model exists, it copies the model's daily count and stake sizes instead.
+
 **Correlation:** simulate each game with shared pace, blowout and teammate-minutes effects, estimated from past games.
 
 **Closing line value:** taken decimal odds × fair closing probability − 1, at the same line. If the line moved, record the move and report those bets separately.
@@ -191,3 +200,4 @@ Seven phases, in order. Daily paper simulation starts in Phase 2, before the mod
 | --- | --- | --- |
 | 16 Dec 2026 | First version | Project start |
 | 17 Dec 2026 | Odds source: US books only from The Odds API at pick time; closing lines from OddsPapi free historical odds (was: US and AU books) | Free quota: US+AU pick and closing snapshots need about 860–960 of 500 monthly credits; plan A uses about 240. Owner approved plan A (SPEC_ISSUES I1) on 17 Dec 2026 |
+| 17 Dec 2026 | Added main-line, settlement (void) and comparison-portfolio rules | Were undefined (SPEC_ISSUES I6, I10, I16, I17); owner chose the recommended options on 17 Dec 2026. Real data: 3 late scratches had odds but no box-score row; best-price line shopping never reached +3% EV |

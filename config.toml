@@ -40,3 +40,14 @@ results_after_hours = 3             # look for box scores and closing lines this
 closing_lookback_days = 7         # catch up on games missed while the PC was off
 backfill_minutes_before_tip = 60  # fallback pick-time price rebuilt from OddsPapi history (never a pick)
 injury_backfill_hours = 48        # fetch missed injury reports this far back
+
+[portfolio]                         # SPEC portfolio rules (starting values) and comparison portfolios
+min_ev = 0.03
+kelly_fraction = 0.25
+max_bet = 0.03                      # of the bankroll at the start of the game day
+max_game = 0.06
+max_day = 0.15
+min_books_for_consensus = 3         # starting value, not in the spec: fewer books -> no fair price
+random_bets_per_day = 5
+random_stake = 5.0
+max_snapshot_age_minutes = 30       # NFR-03: older pick-time odds mean no bet                  # 1% of the Rs 500 starting bankroll

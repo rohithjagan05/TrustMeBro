@@ -90,6 +90,8 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(SCHEMA)
     _migrate(con)
+    from .ledger import ensure as ensure_ledger      # picks and ledger tables (Phase 2)
+    ensure_ledger(con)
     return con
 
 

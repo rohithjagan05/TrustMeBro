@@ -72,3 +72,13 @@ Bovada, for example, returns several lines per player in the main market, each w
 
 **I18. OddsPapi defines full-game player points lines only from 4.5 to 45.5.**
 Lines below 4.5 have no closing data from OddsPapi. That affects only bench players.
+
+## Decisions
+
+| Date | Issues | Decision |
+| --- | --- | --- |
+| 17 Dec 2026 | I1 | Plan A: US books at pick time, closing lines from OddsPapi |
+| 17 Dec 2026 | I4 | Picks 60–90 min before tip-off; backfill and catch-up fallbacks |
+| 17 Dec 2026 | I10, I16 | Void if 0 minutes or no box-score row; minimum stake and rounding still open |
+| 17 Dec 2026 | I17 | Main line = closest to even, per book |
+| 17 Dec 2026 | I6 | Market-only uses the same 3% rule; random = 5 picks a day at ₹5 until the model exists. "Beats" (Phase 6) still open |

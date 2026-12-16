@@ -14,6 +14,7 @@ import json
 import re
 import sqlite3
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -231,10 +232,12 @@ def job_pick_odds(con, window_min: int | None = None, now: datetime | None = Non
         return
     now = now or utc_now()
     window = timedelta(minutes=window_min or oc["pick_window_minutes"])
-    due = con.execute("""SELECT * FROM games g WHERE status = 1 AND tip_utc > ? AND tip_utc <= ?
-                         AND NOT EXISTS (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id
-                                         AND s.source = 'odds_api' AND s.snapshot_type = 'pick')
-                         ORDER BY tip_utc""", (iso(now), iso(now + window))).fetchall()
+    # Due: tips off within the window and has no snapshot taken inside the window yet.
+    due = [g for g in con.execute("""SELECT * FROM games WHERE status = 1 AND tip_utc > ? AND tip_utc <= ?
+                                     ORDER BY tip_utc""", (iso(now), iso(now + window))).fetchall()
+           if not con.execute("""SELECT 1 FROM odds_snapshots WHERE game_id = ? AND source = 'odds_api'
+                                 AND snapshot_type = 'pick' AND fetched_utc >= ?""",
+                              (g["game_id"], iso(parse_utc(g["tip_utc"]) - window))).fetchone()]
     if not due:
         log("pick-odds", "info", f"no games tip off in the next {window} without a snapshot")
         return
@@ -510,15 +513,67 @@ def job_rematch(con) -> None:
     log("rematch", "info" if left == 0 else "gap", f"{fixed} names newly matched, {left} still unmatched")
 
 
+# ---------------------------------------------------------------- Phase 2: decide, settle, report
+
+def job_decide(con, now: datetime | None = None) -> None:
+    """Run the comparison portfolios for games with a live pick snapshot, before tip-off (FR-10, FR-13)."""
+    from .portfolios import decide_game
+    now = now or utc_now()
+    window = timedelta(minutes=CFG["odds_api"]["pick_window_minutes"])
+    max_age = timedelta(minutes=CFG["portfolio"]["max_snapshot_age_minutes"])
+    games = con.execute("""SELECT * FROM games WHERE tip_utc > ? AND tip_utc <= ?""",
+                        (iso(now), iso(now + window))).fetchall()
+    dec = ROOT / CFG["paths"]["data_dir"] / "decisions"
+    for g in games:
+        if (dec / g["game_date_us"] / f"{g['game_id']}.json").exists():
+            continue
+        last = con.execute("""SELECT MAX(fetched_utc) FROM odds_snapshots WHERE game_id = ?
+                              AND snapshot_type = 'pick'""", (g["game_id"],)).fetchone()[0]
+        if last is None or parse_utc(last) < now - max_age:
+            log("decide", "gap", f"no bet: latest pick-time odds {'missing' if last is None else 'taken ' + last} "
+                                 f"are older than {max_age} (NFR-03)", g["game_id"])
+            continue
+        r = decide_game(con, g, iso(now))
+        sel = {pf: sum(1 for x in r[pf] if x.get("selected")) for pf in ("market_only", "random")}
+        log("decide", "info", f"{r['candidates']} candidates; bets placed {sel}", g["game_id"])
+
+
+def job_settle_picks(con, now: datetime | None = None) -> None:
+    """Settle open picks once the box score is in (FR-11, void rule of 17 Dec 2026)."""
+    from .ledger import settle_pick
+    open_picks = con.execute("""SELECT p.* FROM picks p WHERE NOT EXISTS
+                                (SELECT 1 FROM ledger l WHERE l.pick_id = p.pick_id AND l.kind != 'stake')""").fetchall()
+    done = Counter()
+    for p in open_picks:
+        if not con.execute("SELECT 1 FROM player_games WHERE game_id = ?", (p["game_id"],)).fetchone():
+            continue                                      # box score not in yet
+        r = con.execute("SELECT points, played FROM player_games WHERE game_id = ? AND player_id = ?",
+                        (p["game_id"], p["player_id"])).fetchone()
+        res = settle_pick(con, p, r["points"] if r else None, bool(r and r["played"]), iso(utc_now()))
+        done[res] += 1
+    con.commit()
+    log("settle-picks", "info", f"settled {dict(done) or 'nothing'}; {len(open_picks) - sum(done.values())} still open")
+
+
+def job_report(con, now: datetime | None = None) -> None:
+    from .report import write
+    now = now or utc_now()
+    dates = [r[0] for r in con.execute("""SELECT DISTINCT game_date_us FROM games WHERE tip_utc <= ?
+                                          ORDER BY game_date_us DESC LIMIT 2""",
+                                       (iso(now + timedelta(hours=12)),))]
+    for d in dates:
+        log("report", "info", f"wrote {rel(write(con, d))}")
+
+
 # ---------------------------------------------------------------- CLI
 
 JOBS = {"schedule": job_schedule, "injuries": job_injuries, "pick-odds": job_pick_odds,
         "results": job_results, "closing": job_closing, "injuries-backfill": job_injuries_backfill,
-        "rematch": job_rematch}
+        "rematch": job_rematch, "decide": job_decide, "settle-picks": job_settle_picks, "report": job_report}
 # pick: run often before tip-off (free calls plus 1 Odds API credit per game).
 # settle: run once a day (closing spends 1 OddsPapi request per run).
-GROUPS = {"pick": ["injuries", "pick-odds"],
-          "settle": ["schedule", "results", "closing", "injuries-backfill", "rematch"],
+GROUPS = {"pick": ["injuries", "pick-odds", "decide", "report"],
+          "settle": ["schedule", "results", "settle-picks", "closing", "injuries-backfill", "rematch", "report"],
           "run": list(JOBS)}
 
 
