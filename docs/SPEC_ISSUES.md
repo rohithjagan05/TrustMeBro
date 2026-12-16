@@ -1,0 +1,62 @@
+# Spec issues (decision D4)
+
+Rebuilt on 17 Dec 2026. The first list, from an earlier session, was not saved. Nothing here changes the spec until the owner approves it. Each approved fix gets a change-log row in `docs/SPEC.md`.
+
+Facts below come from the providers' docs as read on 17 Dec 2026, or from real responses saved under `data/raw/`.
+
+## Blocking or near-blocking
+
+**I1. Odds quota is tight, and AU books add cost for no data (NFR-04).**
+The Odds API free plan gives 500 credits a month. One player-points snapshot of one game costs markets × regions: 1 credit for `us` only, 2 for `us,au`. The docs say player props are "mainly limited to US sports and US bookmakers", so `au` likely adds cost and no prices. The 2026–27 season has 1,230 games, about 215–240 a month.
+- Pick-time plus closing snapshot, `us` only: about 430–480 credits a month. That fits, with almost no room for retries.
+- Adding `au`: about 860–960 a month, which does not fit.
+- Proposal: use `us` only, and get results from `nba_api` instead of `/scores`, which costs credits. If OddsPapi's free historical odds include player props (Phase 0 extra test), take closing lines from there and spend Odds API credits only on the pick-time snapshot.
+
+**I2. Historical props are paid-only on The Odds API (Phase 5).**
+Both its pricing page and its guide say historical data is on paid plans only. Player props start 3 May 2023. Historical calls cost 10× the normal rate. On free data only, Phase 5 is skipped unless OddsPapi fills the gap. OddsPapi says its historical data starts January 2026, covering settled games only.
+
+**I3. "Pushed to GitHub before tip-off" conflicts with "ask before pushing".**
+Hash-chained picks need an automatic push every game day. Proposal: you give a standing OK for the scheduled job to push only the `picks` and `ledger` export to one named private repository, and nothing else. Until then the hash chain stays local and is pushed by hand.
+
+**I4. Your computer must be awake at pick time and at closing time.**
+Tip-offs at 7–10:30 pm ET fall at about 5:30–9:00 am IST. A sleeping PC means no snapshot. Under NFR-03 that means no bet, logged as a gap. Proposal: a Windows Task Scheduler job with "wake to run", set up only with your OK. Phase 1's "every gap explained" check will show whether this is reliable.
+
+## Undefined terms that block later phases
+
+**I5. "Cautious probability" (portfolio rules) and "lower bound" (FR-07) are not defined.** Proposal: the 10th percentile of the blended probability across bootstrap refits. Must be fixed before Phase 4.
+
+**I6. The comparison portfolios (FR-13) and "beats them" (Phase 6) are not defined.**
+- Random portfolio: proposal is a random side of a random eligible candidate, under the same count and stake rules.
+- Market-only portfolio: once the margin is removed, a market-only model has no edge against its own book. The only possible edge is line shopping, meaning the best price across books against the consensus fair price. Proposal: define it as exactly that.
+- "Beats": proposal is a higher mean CLV, with a 95% interval from resampling by game day.
+
+Both need fixing before the Phase 6 freeze.
+
+**I7. The blend weight is "fitted on past data only", but free data has no past lines.**
+Proposal: keep w = 0.25 until the logger has N game days (owner sets N), fit w on logged data from Phases 2–5, then freeze it for Phase 6.
+
+**I8. Phase 3 market comparison and calibration need past lines.**
+Without paid history, calibrate the full points distribution on past games, for example with a PIT histogram and probabilities at the player's typical lines. Compare to the market only on logged game days, and report how many there were.
+
+**I9. 500 bets may not be reached this season.**
+The regular season ends in mid-April 2027. Phase 1 alone needs 7 game days, so Phase 6 may start around February, leaving about 55–65 game days. That needs about 8 bets a day under a 15% daily cap, a 3% per-bet cap and one bet per player. Proposal: decide now whether the trial carries on into the playoffs or the 2027–28 season, or ends as "inconclusive".
+
+**I10. Settlement rules are missing (FR-11).**
+- Void rule: proposal is that the bet is void if the player records 0 minutes, which matches common US book rules. Check it against each book you log.
+- Minimum stake and rounding: proposal is ₹0.01, with no minimum.
+
+**I11. CLV's "fair closing probability" has no named source.**
+It could be the same book's de-margined close or a consensus. Proposal: the same book's close, plus the median across books, reported side by side. "Closing" means the last snapshot before tip-off, taken at a fixed T − 15 min.
+
+**I12. "Stop and review" at a 30% drawdown has no defined action.** Proposal: no new picks until you record a review decision in STATUS. Settlement carries on.
+
+## Smaller points
+
+**I13. Injury history is short (FR-02).**
+Official injury report PDFs for this season still download. A 1 Nov 2026 report returned HTTP 200, but a 15 Dec 2025 report returned 403. Past seasons' reports are gone, so features using injury status as known at the time can only come from forward logging. Reports come out every 15 minutes with ET timestamps.
+
+**I14. The FR-01 timestamp is ambiguous.**
+The Odds API deprecated its bookmaker-level `last_update` and now gives it per market. Proposal: store both our fetch time in UTC and the market's `last_update`.
+
+**I15. The spec's open-decisions list is stale.**
+It still lists "where the job runs", which you decided on 17 Dec (your computer). This needs a change-log row.

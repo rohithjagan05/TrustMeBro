@@ -1,0 +1,15 @@
+# NFR-02: secrets never enter the repository
+.env
+.env.*
+!.env.example
+
+# Local environment and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Raw downloads and the local database stay on this computer
+data/
+*.sqlite
+*.db

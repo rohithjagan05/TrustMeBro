@@ -1,0 +1,191 @@
+# NBA Edge: master spec
+
+Dec 16, 2026 · @Diddy Kong
+
+## Rules of use
+
+This file is the single source of truth: if code and spec disagree, the code is wrong until the spec is changed here.
+
+1. Every task and commit names a requirement ID (for example FR-05).
+2. A phase is done only when all its exit checks pass.
+3. Changes go in the change log first, with date and reason. Then the code changes.
+4. Evaluation rules are frozen before Phase 6 results exist.
+5. No real money, and no code that places bets.
+
+For a coding assistant, export this as Markdown to `docs/SPEC.md` and tell it to read that file before every task.
+
+## PRD: product requirements
+
+NBA Edge tests, with a ₹500 virtual bankroll, whether a model can find mispriced NBA player props.
+
+**User:** the project team, reviewing one report a day.
+
+**Goals**
+
+- Record every pick before tip-off and settle it afterwards.
+- Say what to bet, what to skip, how much, and what could be lost.
+- Show honestly whether the model beats the market.
+
+**Daily output**
+
+- Selected bets with line, odds, probability, expected value and stake.
+- Rejected candidates with the reason.
+- Unspent bankroll, expected return, chance of a losing day and worst case.
+- Running profit or loss, closing line value and calibration.
+
+**Scope of version 1:** pre-game player points, single bets only. Rebounds, assists and threes follow once points pass Phase 3.
+
+**Not in scope:** real money, live betting, parlays, automated bet placement, selling tips.
+
+**Success:** “no edge found” is a valid result. Profit is a hypothesis to test, not a requirement.
+
+## SRS: system requirements
+
+Each requirement has a pass condition that an automated test can check.
+
+| ID | The system shall | Passes when |
+| --- | --- | --- |
+| FR-01 | Save odds snapshots with book, line, both prices and UTC time | Every row has all fields; raw response is kept |
+| FR-02 | Save player stats, schedule and injury status as known at the time | No feature uses data stamped after the pick |
+| FR-03 | Remove the bookmaker margin | Fair over and under probabilities sum to 1 |
+| FR-04 | Predict a probability distribution per player and stat | Probabilities over all outcomes sum to 1 |
+| FR-05 | Calibrate on past games only | Test dates are all later than training dates |
+| FR-06 | Compute expected value, including pushes | Matches hand-worked test cases |
+| FR-07 | Rank candidates by expected value and uncertainty | Each shows estimate, lower bound and reason |
+| FR-08 | Size stakes within the risk limits | No test case breaks a limit; zero bets is allowed |
+| FR-09 | Simulate the portfolio with correlated outcomes | Same seed gives same result, at least 10,000 runs |
+| FR-10 | Lock picks before tip-off | Late picks are rejected; edits are detectable |
+| FR-11 | Settle win, loss, push and void | Ledger balance equals the sum of its entries |
+| FR-12 | Produce a daily report and scoreboard | Contains every item in the PRD daily output |
+| FR-13 | Run two comparison portfolios | Random and market-only are logged the same way |
+| NFR-01 | Be reproducible | Each pick stores code, model and config versions |
+| NFR-02 | Protect secrets | API keys are never in the repository |
+| NFR-03 | Fail safely | Missing or stale data means no bet, with a logged reason |
+| NFR-04 | Respect data limits | Request use stays within the plan’s quota |
+
+## TRD: technical design
+
+Version 1 is a Python batch pipeline with a local database and no web app.
+
+**Stack:** Python 3.11, SQLite, pandas, scikit-learn, LightGBM, pytest, a GitHub repository and a scheduler.
+
+**Data flow**
+
+1. Ingest odds, stats, schedule and injuries.
+2. Build features as of the pick time.
+3. Predict, calibrate and blend with the market.
+4. Select, size and simulate.
+5. Lock, then capture closing odds, settle and report.
+
+**Sources (access to be confirmed in Phase 0)**
+
+- Odds: [The Odds API](https://the-odds-api.com/sports-odds-data/nba-odds.html), US and AU books for player props.
+- Stats: `nba_api`, an unofficial library.
+- Injuries: the official NBA injury report.
+
+**Tables:** `games`, `players`, `player_games`, `injuries`, `odds_snapshots`, `predictions`, `picks`, `ledger`. `picks` and `ledger` are append-only; each pick is hash-chained and pushed to GitHub before tip-off.
+
+**Modelling**
+
+- Predict minutes first, then points per minute, giving a count distribution.
+- Baselines to beat: the player’s recent average and the fair market probability.
+- Final probability = market + weight × (model − market). The starting weight is 0.25, then fitted on past data only.
+- Measure with log loss, Brier score and calibration plots.
+
+**Portfolio rules (starting values)**
+
+| Rule | Value |
+| --- | --- |
+| Minimum expected value | 3%, and still above 0 at the cautious probability |
+| Stake | Quarter-Kelly |
+| Maximum per bet | 3% of bankroll |
+| Maximum per game | 6% of bankroll |
+| Maximum per day | 15% of bankroll |
+| One player | One bet per day |
+| Stop and review | Bankroll 30% below its peak |
+
+**Correlation:** simulate each game with shared pace, blowout and teammate-minutes effects, estimated from past games.
+
+**Closing line value:** taken decimal odds × fair closing probability − 1, at the same line. If the line moved, record the move and report those bets separately.
+
+**Timing:** store UTC and show IST. Group picks by US game date, since games usually fall in the early morning in India.
+
+## Implementation plan
+
+Seven phases, in order. Daily paper simulation starts in Phase 2, before the model exists.
+
+### Phase 0: Setup and access (NFR-02, NFR-04)
+
+- [ ] Create the repository, test runner and config file
+- [ ] Get an odds API key and store it as a secret
+- [ ] Test each data source and count quota used per game day
+
+**Exit:** one real game’s odds and stats saved, and the daily quota fits the plan.
+
+### Phase 1: Data logger (FR-01, FR-02)
+
+- [ ] Create the database tables
+- [ ] Save odds, injuries and results on a schedule
+- [ ] Match player names across sources
+
+**Exit:** 7 straight game days logged, with every gap explained.
+
+### Phase 2: Market baseline and paper ledger (FR-03, FR-06, FR-10 to FR-13)
+
+- [ ] Remove margins and compare prices across books
+- [ ] Lock picks, settle them and keep the ledger
+- [ ] Produce the daily report with both comparison portfolios
+
+**Exit:** 3 game days settle with no manual fixes.
+
+### Phase 3: Player model (FR-04, FR-05, NFR-01)
+
+- [ ] Build past-only features
+- [ ] Train minutes and points models
+- [ ] Test season by season, then calibrate
+
+**Exit:** beats the recent-average baseline on unseen games, and the calibration plot is reviewed. Market comparison is reported too.
+
+### Phase 4: Portfolio and risk (FR-07 to FR-09, NFR-03)
+
+- [ ] Rank candidates and apply stake limits
+- [ ] Simulate correlated outcomes
+- [ ] Report expected return, loss chance, bad-case and worst-case loss
+
+**Exit:** all limit tests pass, including a no-bet day.
+
+### Phase 5: Backtest (FR-05, FR-11)
+
+- [ ] Decide whether to buy historical props (available from May 2023)
+- [ ] Replay past days through the same code
+- [ ] Include voids, pushes and prices actually on offer
+
+**Exit:** report with confidence intervals. Without paid data, mark this phase skipped, not passed.
+
+### Phase 6: Forward paper trial (FR-12, FR-13)
+
+- [ ] Freeze the model, rules and success tests
+- [ ] Run daily to the end of the 2026–27 regular season
+- [ ] Review monthly without changing frozen rules
+
+**Continue if** all three hold after at least 500 bets:
+
+- The 95% lower bound of average closing line value is above 0, resampling by game day.
+- The blended model’s log loss is no worse than the market’s.
+- It does better than both comparison portfolios.
+
+**Profit is shown only if** the 95% lower bound of return is above 0. At a true 3% return this needs roughly 6,000 bets, so one season may not settle it.
+
+## Open decisions and change log
+
+**Open decisions**
+
+- [ ] Paid odds data or free tier only? Free only means Phase 5 is likely skipped.
+- [ ] Where does the daily job run: GitHub Actions or your own computer?
+- [ ] Accept the starting risk limits and the 500-bet review point?
+
+**Change log**
+
+| Date | Change | Reason |
+| --- | --- | --- |
+| 16 Dec 2026 | First version | Project start |

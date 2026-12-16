@@ -1,0 +1,25 @@
+# NBA Edge configuration. Values here are settings, not secrets (keys live in .env).
+
+[time]
+store_tz = "UTC"
+display_tz = "Asia/Kolkata"
+game_date_tz = "America/New_York"   # picks are grouped by US game date
+
+[paths]
+data_dir = "data"
+raw_dir = "data/raw"
+quota_log = "data/quota_log.csv"
+
+[odds_api]                          # The Odds API v4
+base_url = "https://api.the-odds-api.com/v4"
+sport = "basketball_nba"
+regions = ["us"]                    # player props are mainly US books (see docs/SPEC_ISSUES.md)
+markets = ["player_points"]
+odds_format = "decimal"
+monthly_credits = 500               # free Starter plan
+
+[oddspapi]                          # OddsPapi v4, free tier
+base_url = "https://api.oddspapi.io/v4"
+sport_id = 11                       # basketball
+monthly_requests = 250
+min_wait_seconds = { default = 0.5, odds = 0.25, historical_odds = 3.0 }
