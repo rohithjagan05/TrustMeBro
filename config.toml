@@ -13,7 +13,7 @@ quota_log = "data/quota_log.csv"
 [odds_api]                          # The Odds API v4
 base_url = "https://api.the-odds-api.com/v4"
 sport = "basketball_nba"
-regions = ["us"]                    # player props are mainly US books (see docs/SPEC_ISSUES.md)
+regions = ["us"]                    # plan A, approved 17 Dec 2026 (SPEC change log, SPEC_ISSUES I1)
 markets = ["player_points"]
 odds_format = "decimal"
 monthly_credits = 500               # free Starter plan
@@ -22,4 +22,5 @@ monthly_credits = 500               # free Starter plan
 base_url = "https://api.oddspapi.io/v4"
 sport_id = 11                       # basketball
 monthly_requests = 250
+closing_bookmakers = ["draftkings", "fanduel", "pinnacle"]   # max 3 per historical-odds call
 min_wait_seconds = { default = 0.5, odds = 0.25, historical_odds = 3.0 }

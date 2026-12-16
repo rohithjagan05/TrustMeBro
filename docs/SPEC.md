@@ -79,7 +79,8 @@ Version 1 is a Python batch pipeline with a local database and no web app.
 
 **Sources (access to be confirmed in Phase 0)**
 
-- Odds: [The Odds API](https://the-odds-api.com/sports-odds-data/nba-odds.html), US and AU books for player props.
+- Odds: [The Odds API](https://the-odds-api.com/sports-odds-data/nba-odds.html), US books (`us` region) for pick-time player props snapshots.
+- Closing lines: [OddsPapi](https://oddspapi.io/) free historical odds (DraftKings, FanDuel, Pinnacle), last active price before the actual tip-off.
 - Stats: `nba_api`, an unofficial library.
 - Injuries: the official NBA injury report.
 
@@ -189,3 +190,4 @@ Seven phases, in order. Daily paper simulation starts in Phase 2, before the mod
 | Date | Change | Reason |
 | --- | --- | --- |
 | 16 Dec 2026 | First version | Project start |
+| 17 Dec 2026 | Odds source: US books only from The Odds API at pick time; closing lines from OddsPapi free historical odds (was: US and AU books) | Free quota: US+AU pick and closing snapshots need about 860–960 of 500 monthly credits; plan A uses about 240. Owner approved plan A (SPEC_ISSUES I1) on 17 Dec 2026 |
