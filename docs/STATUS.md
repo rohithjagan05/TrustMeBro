@@ -6,8 +6,8 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 
 ## Current position
 
-- **Phase:** 1 and 2 running together (owner OK on 17 Dec 2026 to start Phase 2 while the Phase 1 logger runs). Phase 1 exit check: waiting. Phase 2 code done; its exit check is waiting.
-- **Blocked on:** nothing. Waiting for real game days: 7 for Phase 1 (day 1 = US date 16 Dec 2026), 3 settled days for Phase 2.
+- **Phase:** 3 started (owner OK 17 Dec 2026), paused for the 17 Dec spec update (FR-14, FR-15, trend inputs, more stat types). Phases 1 and 2 exit checks: waiting on real game days.
+- **Blocked on:** owner OK on how the 17 Dec spec changes fit the Phase 3 plan.
 
 ## Owner decisions
 
@@ -60,15 +60,24 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 
 | Task | Status | Evidence |
 | --- | --- | --- |
-| Build past-only features | todo | |
-| Train minutes and points models | todo | |
-| Test season by season, then calibrate | todo | |
+| Build past-only features | doing | `history.py`: 9 seasons of `nba_api` game logs (293,050 player-game rows incl. inferred missed games; 82 games per team in full seasons). `features.py`: 24 past-only features; test `test_fr02_features_use_only_past_games` passes. Not yet done: per-trend keep-or-drop tests (spec, 17 Dec), blowout risk, injury-report absences. |
+| Train minutes and points models | doing (code written, not evaluated) | `model.py`: minutes model, points-per-minute model, negative binomial mixture over 0–80 points; FR-04 and FR-05 tests pass on FAKE data. Rebounds, assists and threes not started. |
+| Test season by season, then calibrate | todo (first run interrupted, no results) | Rules fixed before results in `docs/PHASE3_EVAL.md` (commit c67bed0). `evaluate.py` written; its first run was stopped by the owner before writing any output. |
 
 | Exit check | Status | Evidence |
 | --- | --- | --- |
 | Beats recent-average baseline on unseen games | todo | |
 | Calibration plot reviewed by owner | todo | |
 | Market comparison reported | todo | |
+
+## Spec update of 17 Dec 2026 (FR-14, FR-15)
+
+| Task | Status | Evidence |
+| --- | --- | --- |
+| FR-14 daily picks board (model prediction and lean for every line) | todo | |
+| FR-15 model-only ledger (5 biggest model-to-market gaps, flat ₹10, own ₹500) | todo | |
+| Trend inputs kept only if they improve later, unseen games | todo | |
+| Rebounds, assists and threes models | todo | |
 
 ## Phase 4: Portfolio and risk (FR-07 to FR-09, NFR-03)
 
@@ -120,3 +129,4 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | 17 Dec 2026 | Phase 1 started. Logger built and run on real data; 22 tests pass. Found: inactive players are missing from box scores (void case), OddsPapi player-points lines run 4.5 to 45.5, the NBA Cup final is under OddsPapi tournament 40401. |
 | 17 Dec 2026 | Fallbacks added (backfilled pick prices, missed injury reports, 7-day catch-up). Fixed a bug that stored closing lines twice (973 duplicates removed, regression test added). Aliases for Yang Hansen and Ron Holland. Scheduled tasks registered and tested. Usage: Odds API 7 of 500 credits, OddsPapi 13 of 250 requests. |
 | 17 Dec 2026 | Phase 2 built. Spec change log: main line, void rule, comparison portfolios (owner's choices). Starting values not in the spec, for owner review: at least 3 books for a consensus price; odds older than 30 min mean no bet. Pick task paused 01:58–02:00 IST while untested Phase 2 code was in place; no picks were locked during that time. 56 tests pass. |
+| 17 Dec 2026 | Owner updated the spec (FR-14, FR-15, trend inputs, more stats). The attached file lacked the earlier approved 17 Dec changes; merged into docs/SPEC.md keeping both. Phase 3 evaluation run was interrupted before output; 59 tests pass. |

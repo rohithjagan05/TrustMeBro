@@ -33,7 +33,7 @@ NBA Edge tests, with a ₹500 virtual bankroll, whether a model can find mispric
 - Unspent bankroll, expected return, chance of a losing day and worst case.
 - Running profit or loss, closing line value and calibration.
 
-**Scope of version 1:** pre-game player points, single bets only. Rebounds, assists and threes follow once points pass Phase 3.
+**Scope of version 1:** pre-game player points, single bets only. Rebounds, assists and threes are added during Phase 3, once the points model works.
 
 **Not in scope:** real money, live betting, parlays, automated bet placement, selling tips.
 
@@ -186,6 +186,19 @@ Seven phases, in order. Daily paper simulation starts in Phase 2, before the mod
 
 **Profit is shown only if** the 95% lower bound of return is above 0. At a true 3% return this needs roughly 6,000 bets, so one season may not settle it.
 
+## Daily picks board
+
+The board gives a prediction for every player with a line, even when the main portfolio bets nothing.
+
+| ID | The system shall | Passes when |
+| --- | --- | --- |
+| FR-14 | Show each player’s predicted stat, over/under chance and lean, from the model alone | Every line with enough data appears |
+| FR-15 | Keep a separate model-only ledger: the 5 biggest model-to-market gaps each day, flat ₹10, own ₹500 bankroll | Never mixed with the main ledger |
+
+**Trends to test as model inputs:** recent minutes and form, opponent defence, pace, home or away, rest and back-to-backs, absent teammates and blowout risk. An input stays only if it improves predictions on later, unseen games.
+
+Build FR-14 with the Phase 3 model and FR-15 straight after it.
+
 ## Open decisions and change log
 
 **Open decisions**
@@ -201,3 +214,4 @@ Seven phases, in order. Daily paper simulation starts in Phase 2, before the mod
 | 16 Dec 2026 | First version | Project start |
 | 17 Dec 2026 | Odds source: US books only from The Odds API at pick time; closing lines from OddsPapi free historical odds (was: US and AU books) | Free quota: US+AU pick and closing snapshots need about 860–960 of 500 monthly credits; plan A uses about 240. Owner approved plan A (SPEC_ISSUES I1) on 17 Dec 2026 |
 | 17 Dec 2026 | Added main-line, settlement (void) and comparison-portfolio rules | Were undefined (SPEC_ISSUES I6, I10, I16, I17); owner chose the recommended options on 17 Dec 2026. Real data: 3 late scratches had odds but no box-score row; best-price line shopping never reached +3% EV |
+| 17 Dec 2026 | Added FR-14, FR-15 and trend inputs; more stat types in Phase 3 | More daily predictions |
