@@ -199,7 +199,7 @@ The board gives a prediction for every player with a line, even when the main po
 
 Build FR-14 with the Phase 3 model and FR-15 straight after it.
 
-**FR-15 timing:** games tip off at different times, so FR-15 picks are taken game by game. When a game's pick-time odds arrive, its biggest model-to-market gaps are taken until the day's 5 bets are used. Earlier games therefore have priority; the report says so. FR-15 picks and ledger use their own tables.
+**FR-15 timing:** games tip off at different times, so FR-15 picks are taken game by game. When a game's pick-time odds arrive, its biggest model-to-market gaps are taken, at most 2 per game, until the day's 5 bets are used. Earlier games therefore have priority; the report says so. FR-15 picks and ledger use their own tables.
 
 ## Open decisions and change log
 
@@ -218,3 +218,4 @@ Build FR-14 with the Phase 3 model and FR-15 straight after it.
 | 17 Dec 2026 | Added main-line, settlement (void) and comparison-portfolio rules | Were undefined (SPEC_ISSUES I6, I10, I16, I17); owner chose the recommended options on 17 Dec 2026. Real data: 3 late scratches had odds but no box-score row; best-price line shopping never reached +3% EV |
 | 17 Dec 2026 | Added FR-14, FR-15 and trend inputs; more stat types in Phase 3 | More daily predictions |
 | 17 Dec 2026 | Free data only; FR-15 picks taken game by game (earlier games first), own tables; open decisions updated | Owner chose free only and asked for the recommended FR-15 option. Taking all 5 at once would need about 450 of 500 monthly credits and stale odds for later games (NFR-03) |
+| 17 Dec 2026 | FR-15: at most 2 bets per game (was: no per-game limit) | On the first live day (US 16 Dec) the earliest game took all 5 bets, so one game decided the day and the bets were correlated. Owner approved 17 Dec 2026; applies from US 17 Dec games |

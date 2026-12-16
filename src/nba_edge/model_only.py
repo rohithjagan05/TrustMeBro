@@ -1,7 +1,8 @@
 """FR-15 model-only ledger: each day, the 5 biggest model-to-market gaps, flat 10 rupees, own 500 bankroll.
 
 Game by game (spec, 17 Dec 2026): when a game's board has been written from fresh pick-time odds, its
-biggest gaps are taken until the day's 5 bets are used, so earlier games have priority.
+biggest gaps are taken, at most PER_GAME per game (spec change 17 Dec 2026), until the day's 5 bets
+are used, so earlier games have priority.
 - Gap = model's calibrated chance of a side minus the market's median fair chance, at the consensus
   line; the side bet is the one the model favours. One bet per player.
 - Prices and eligibility follow the comparison portfolios: consensus line shared by at least
@@ -25,6 +26,7 @@ CFG = load_config()
 BOOK = "model_only"
 PORTFOLIO = "model_only"
 PER_DAY = 5
+PER_GAME = 2
 STAKE = 10.0
 DEC = ROOT / CFG["paths"]["data_dir"] / "decisions_model_only"
 
@@ -59,7 +61,7 @@ def decide_game(con, game, board: dict, now: datetime) -> dict:
     open_bankroll(con, PORTFOLIO, now_utc, book=BOOK)
     cands, rejected = candidates(latest_pick_rows(con, game["game_id"]))
     ranked = ranked_gaps(board, cands)
-    slots = max(0, PER_DAY - used_today(con, game["game_date_us"]))
+    slots = min(PER_GAME, max(0, PER_DAY - used_today(con, game["game_date_us"])))
     taken = []
     for x in ranked[:slots]:
         if balance(con, PORTFOLIO, BOOK) < STAKE:
