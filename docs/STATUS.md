@@ -6,8 +6,8 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 
 ## Current position
 
-- **Phase:** 1, doing. Logger scheduled on 17 Dec 2026; the 7-game-day exit check is running.
-- **Blocked on:** nothing. Waiting for 7 real game days (day 1 = US date 16 Dec 2026). Owner keeps the PC on about 1 h before tip-offs and after games end.
+- **Phase:** 1 and 2 running together (owner OK on 17 Dec 2026 to start Phase 2 while the Phase 1 logger runs). Phase 1 exit check: waiting. Phase 2 code done; its exit check is waiting.
+- **Blocked on:** nothing. Waiting for real game days: 7 for Phase 1 (day 1 = US date 16 Dec 2026), 3 settled days for Phase 2.
 
 ## Owner decisions
 
@@ -48,13 +48,13 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 
 | Task | Status | Evidence |
 | --- | --- | --- |
-| Remove margins and compare prices across books | todo | |
-| Lock picks, settle them and keep the ledger | todo | |
-| Daily report with both comparison portfolios | todo | |
+| Remove margins and compare prices across books | passed | `src/nba_edge/market.py`: multiplicative margin removal (FR-03, fair probabilities sum to 1), EV with pushes (FR-06, 6 hand-worked cases), cross-book comparison. Real data, 5 games: median margins 6.1% (DraftKings) to 7.5% (BetRivers); best-price EV against the consensus over 77 lines: median -3.0%, none at +3%. |
+| Lock picks, settle them and keep the ledger | passed (code); real runs from US date 16 Dec 2026 | `ledger.py`: append-only `picks` and `ledger` (triggers refuse edits), hash chains with `verify()`. Late picks, backfill or closing prices, and odds older than 30 min are rejected (FR-10, NFR-03). Settlement: win, loss, push, void (0 minutes or no box-score row); balance = sum of entries (FR-11). Each pick stores code, model and config versions (NFR-01). Tests on FAKE data pass (56 in total). Pushing picks to GitHub before tip-off is still open (SPEC_ISSUES I3); the hash chain is local for now. |
+| Daily report with both comparison portfolios | passed (code) | `report.py` writes `data/reports/<US date>.md` on every run: selected bets, rejected candidates with reasons, unspent bankroll, expected return, chance of a losing day (independent bets until Phase 4), worst case, running P/L, CLV (same book and median, line moves noted), calibration, data gaps, hash-chain check. Test `test_fr12_report_contains_every_daily_output_item`. |
 
 | Exit check | Status | Evidence |
 | --- | --- | --- |
-| 3 game days settle with no manual fixes | todo | |
+| 3 game days settle with no manual fixes | waiting | |
 
 ## Phase 3: Player model (FR-04, FR-05, NFR-01)
 
@@ -119,3 +119,4 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | 17 Dec 2026 | Owner chose plan A (SPEC_ISSUES I1). Spec change log and Sources updated; `config.toml` records the closing bookmakers. Phase 0 exit checks all passed. |
 | 17 Dec 2026 | Phase 1 started. Logger built and run on real data; 22 tests pass. Found: inactive players are missing from box scores (void case), OddsPapi player-points lines run 4.5 to 45.5, the NBA Cup final is under OddsPapi tournament 40401. |
 | 17 Dec 2026 | Fallbacks added (backfilled pick prices, missed injury reports, 7-day catch-up). Fixed a bug that stored closing lines twice (973 duplicates removed, regression test added). Aliases for Yang Hansen and Ron Holland. Scheduled tasks registered and tested. Usage: Odds API 7 of 500 credits, OddsPapi 13 of 250 requests. |
+| 17 Dec 2026 | Phase 2 built. Spec change log: main line, void rule, comparison portfolios (owner's choices). Starting values not in the spec, for owner review: at least 3 books for a consensus price; odds older than 30 min mean no bet. Pick task paused 01:58–02:00 IST while untested Phase 2 code was in place; no picks were locked during that time. 56 tests pass. |
