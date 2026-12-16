@@ -6,8 +6,8 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 
 ## Current position
 
-- **Phase:** 0 done (all exit checks passed, 17 Dec 2026). Phase 1 waits for the owner's OK.
-- **Blocked on:** owner's OK to start Phase 1.
+- **Phase:** 1, doing. Owner approved the start on 17 Dec 2026. Phase 0 done.
+- **Blocked on:** owner OK for the Windows scheduled tasks, and the pick-time choice (SPEC_ISSUES I4).
 
 ## Owner decisions
 
@@ -36,13 +36,13 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 
 | Task | Status | Evidence |
 | --- | --- | --- |
-| Create the database tables | todo | |
-| Save odds, injuries and results on a schedule | todo | |
-| Match player names across sources | todo | |
+| Create the database tables | passed | `src/nba_edge/db.py`: `games`, `players`, `player_games`, `injuries`, `odds_snapshots` in `data/nba_edge.sqlite`. NOT NULL on every FR-01 field, raw file path and SHA-256 per odds row. Test `test_fr01_table_rejects_rows_missing_a_field` passes. |
+| Save odds, injuries and results on a schedule | doing (jobs work; schedule needs owner OK) | `python -m nba_edge.logger pick` / `settle`. Real runs 17 Dec 2026: 1,231 games and 534 players; 61 injury reports (every 15 min); box scores for 28 games (11–16 Dec US dates); closing lines for 28 games (973 rows; OddsPapi 11 of 250 requests); pick-time odds for 5 games (789 rows, 6 US books, Odds API 7 of 500 credits). Gaps go to `data/run_log.jsonl` with reasons. OddsPapi requests now filtered to player points (130 MB to 3 MB per game; stored gzip, about 0.25 MB). |
+| Match player names across sources | passed (keep watching during the 7 days) | `src/nba_edge/names.py`. Injury rows: 0 of 6,831 unmatched; spot check shows right player and team. Pick odds: 0 of 789 unmatched. Closing: 5 rows for 'Sarr, Alexandre' unmatched, fixed with a checked alias in `player_aliases.toml` and the `rematch` job. Ambiguous names are never guessed (`test_fr02_ambiguous_name_needs_team_and_is_never_guessed`). |
 
 | Exit check | Status | Evidence |
 | --- | --- | --- |
-| 7 straight game days logged, every gap explained | todo | |
+| 7 straight game days logged, every gap explained | waiting (needs the scheduled job and 7 real game days) | |
 
 ## Phase 2: Market baseline and paper ledger (FR-03, FR-06, FR-10 to FR-13)
 
@@ -117,3 +117,4 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | 17 Dec 2026 | Phase 0 started. Repo, venv, config, tests set up. Real `nba_api` and injury report samples saved. Odds API and OddsPapi docs checked (findings in SPEC_ISSUES). Spec issues list rebuilt as `docs/SPEC_ISSUES.md`. |
 | 17 Dec 2026 | Keys added by owner. Real Odds API and OddsPapi samples saved; OddsPapi free historical player points confirmed. SPEC_ISSUES I1 corrected (AU books do offer NBA props) and I2 updated. 2 of 500 Odds API credits and 5 of 250 OddsPapi requests used. |
 | 17 Dec 2026 | Owner chose plan A (SPEC_ISSUES I1). Spec change log and Sources updated; `config.toml` records the closing bookmakers. Phase 0 exit checks all passed. |
+| 17 Dec 2026 | Phase 1 started. Logger built and run on real data; 22 tests pass. Found: inactive players are missing from box scores (void case), OddsPapi player-points lines run 4.5 to 45.5, the NBA Cup final is under OddsPapi tournament 40401. |

@@ -9,6 +9,8 @@ game_date_tz = "America/New_York"   # picks are grouped by US game date
 data_dir = "data"
 raw_dir = "data/raw"
 quota_log = "data/quota_log.csv"
+database = "data/nba_edge.sqlite"
+run_log = "data/run_log.jsonl"
 
 [odds_api]                          # The Odds API v4
 base_url = "https://api.the-odds-api.com/v4"
@@ -17,10 +19,22 @@ regions = ["us"]                    # plan A, approved 17 Dec 2026 (SPEC change 
 markets = ["player_points"]
 odds_format = "decimal"
 monthly_credits = 500               # free Starter plan
+monthly_budget = 300                # logger stops spending above this many credits used in the month (NFR-04)
+pick_window_minutes = 90            # snapshot games tipping off within this many minutes
 
 [oddspapi]                          # OddsPapi v4, free tier
 base_url = "https://api.oddspapi.io/v4"
 sport_id = 11                       # basketball
+nba_tournament_id = 132             # from /v4/tournaments, 17 Dec 2026
+cup_final_tournament_id = 40401     # 'NBA Cup': the final (game IDs 006...) is listed here, not under 132
 monthly_requests = 250
 closing_bookmakers = ["draftkings", "fanduel", "pinnacle"]   # max 3 per historical-odds call
 min_wait_seconds = { default = 0.5, odds = 0.25, historical_odds = 3.0 }
+
+[injury_report]
+season_page = "https://official.nba.com/nba-injury-report-2026-27-season/"
+
+[logger]
+game_id_prefixes = ["002", "004", "005", "006"]   # regular season, playoffs, play-in, NBA Cup final
+results_after_hours = 3             # look for box scores and closing lines this long after tip-off
+closing_lookback_days = 5

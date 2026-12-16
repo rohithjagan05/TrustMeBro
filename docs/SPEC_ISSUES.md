@@ -61,3 +61,14 @@ The Odds API deprecated its bookmaker-level `last_update` and now gives it per m
 
 **I15. The spec's open-decisions list is stale.**
 It still lists "where the job runs", which you decided on 17 Dec (your computer). This needs a change-log row.
+
+## Found in Phase 1 (17 Dec 2026)
+
+**I16. Inactive players are missing from the box score (FR-11).**
+Terrence Shannon Jr., Payton Pritchard and Keegan Murray had closing lines but no box-score row at all. `nba_api`'s box score lists "DNP" players but leaves out inactive ones. The void rule in I10 should therefore read: void if the player has no minutes **or** no box-score row.
+
+**I17. Pick-time snapshots include alternate ladders.**
+Bovada, for example, returns several lines per player in the main market, each with both sides priced. Phase 2 must define the "main line" used for a pick. Proposal: the line whose two prices are closest to even, per book.
+
+**I18. OddsPapi defines full-game player points lines only from 4.5 to 45.5.**
+Lines below 4.5 have no closing data from OddsPapi. That affects only bench players.

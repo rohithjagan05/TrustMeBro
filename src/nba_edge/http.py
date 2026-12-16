@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import json
 import re
 from datetime import datetime, timezone
@@ -50,12 +51,17 @@ def log_quota(source: str, safe_url: str, resp: requests.Response) -> None:
                     h.get("x-requests-last", "")])
 
 
-def save_raw(source: str, name: str, payload, meta: dict | None = None) -> Path:
-    """Keep the raw response with its UTC fetch time (FR-01 keeps raw responses)."""
+def save_raw(source: str, name: str, payload, meta: dict | None = None, compress: bool = False) -> Path:
+    """Keep the raw response with its UTC fetch time (FR-01 keeps raw responses).
+
+    compress=True writes compact gzip JSON (.json.gz) for large responses."""
     cfg = load_config()
     stamp = utc_now().strftime("%Y%m%dT%H%M%SZ")
-    path = ROOT / cfg["paths"]["raw_dir"] / source / f"{stamp}_{name}.json"
+    path = ROOT / cfg["paths"]["raw_dir"] / source / f"{stamp}_{name}.json{'.gz' if compress else ''}"
     path.parent.mkdir(parents=True, exist_ok=True)
     body = {"fetched_utc": utc_now().isoformat(), "meta": meta or {}, "data": payload}
-    path.write_text(json.dumps(body, indent=1, default=str), encoding="utf-8")
+    if compress:
+        path.write_bytes(gzip.compress(json.dumps(body, separators=(",", ":"), default=str).encode(), 6))
+    else:
+        path.write_text(json.dumps(body, indent=1, default=str), encoding="utf-8")
     return path
