@@ -62,7 +62,7 @@ def run() -> dict:
         y = te["points"].to_numpy()
         line = np.floor(base.mean(te)) + 0.5
         over = (y > line).astype(int)
-        po_m, po_b = np.clip(p_over(pm, line), 1e-6, 1 - 1e-6), np.clip(p_over(pb, line), 1e-6, 1 - 1e-6)
+        po_m, po_b = model.p_over(te, line), np.clip(p_over(pb, line), 1e-6, 1 - 1e-6)   # model: calibrated
         r = pd.DataFrame({"season": test, "date": te["game_date"].to_numpy(), "y": y,
                           "nll_model": nll(pm, y), "nll_base": nll(pb, y),
                           "ae_model": np.abs(pm @ GRID - y), "ae_base": np.abs(base.mean(te) - y),
@@ -74,7 +74,8 @@ def run() -> dict:
                      "nll_model": r["nll_model"].mean(), "nll_base": r["nll_base"].mean(),
                      "diff": d.mean(), "diff_ci": boot_ci(d, r["date"].to_numpy()),
                      "mae_model": r["ae_model"].mean(), "mae_base": r["ae_base"].mean(),
-                     "r_model": model.r, "r_base": base.r}
+                     "r_model": model.r, "q_early_exit": model.q, "calib_a": model.cal_a, "calib_b": model.cal_b,
+                     "r_base": base.r, "model_version": model.name}
         print(f"{test}: n={len(r)} NLL model {per[test]['nll_model']:.4f} vs base {per[test]['nll_base']:.4f}; "
               f"diff {d.mean():+.4f} CI {per[test]['diff_ci'][0]:+.4f}..{per[test]['diff_ci'][1]:+.4f}")
     allr = pd.concat(rows, ignore_index=True)
@@ -115,6 +116,29 @@ def plots(allr: pd.DataFrame) -> None:
     ax[1].set(xlabel="PIT value (flat = well calibrated)", ylabel="Player-games", title="PIT histogram, model")
     fig.tight_layout()
     fig.savefig(OUT / "calibration.png", dpi=130)
+
+
+def validate(season: str = "2022-23") -> None:
+    """Development check on a season before all test seasons (see PHASE3_EVAL change log)."""
+    X = load()
+    fit_df, calib, te = split(X, season)
+    base = Baseline().fit(calib)
+    pb = base.pmf(te)
+    y = te["points"].to_numpy()
+    line = np.floor(base.mean(te)) + 0.5
+    over = (y > line).astype(int)
+    for label, m in (("v1 (no early exit)", PointsModel(early_exit=False)), ("v2 (early exit)", PointsModel())):
+        m.fit(fit_df, calib)
+        pm = m.pmf(te)
+        po = m.p_over(te, line)
+        pit = np.array([pm[i, :yy].sum() + 0.5 * pm[i, yy] for i, yy in enumerate(np.clip(y, 0, 80))])
+        b = pd.cut(po, [0, .3, .4, .5, .6, .7, .8, 1], include_lowest=True)
+        cal = pd.DataFrame({"p": po, "o": over}).groupby(b, observed=True).agg(n=("o", "size"), pred=("p", "mean"), act=("o", "mean"))
+        ll = -np.mean(over * np.log(po) + (1 - over) * np.log(1 - po))
+        print(f"   calibrated Over log loss {ll:.4f}; slope a={m.cal_a:.3f}, b={m.cal_b:+.3f}")
+        print(f"{label}: q={getattr(m, 'q', 0):.3f} r={m.r:.1f} NLL {nll(pm, y).mean():.4f} (base {nll(pb, y).mean():.4f}); "
+              f"PIT lowest decile {np.mean(pit < 0.1):.3f}")
+        print(cal.round(3).to_string())
 
 
 if __name__ == "__main__":

@@ -61,13 +61,13 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | Task | Status | Evidence |
 | --- | --- | --- |
 | Build past-only features | doing | `history.py`: 9 seasons of `nba_api` game logs (293,050 player-game rows incl. inferred missed games; 82 games per team in full seasons). `features.py`: 24 past-only features; test `test_fr02_features_use_only_past_games` passes. Not yet done: per-trend keep-or-drop tests (spec, 17 Dec), blowout risk, injury-report absences. |
-| Train minutes and points models | doing (code written, not evaluated) | `model.py`: minutes model, points-per-minute model, negative binomial mixture over 0–80 points; FR-04 and FR-05 tests pass on FAKE data. Rebounds, assists and threes not started. |
-| Test season by season, then calibrate | todo (first run interrupted, no results) | Rules fixed before results in `docs/PHASE3_EVAL.md` (commit c67bed0). `evaluate.py` written; its first run was stopped by the owner before writing any output. |
+| Train minutes and points models | passed (points) | `model.py` v3: minutes model, points-per-minute model, negative binomial mixture with an early-exit component (q fitted on the calibration season), Platt-calibrated P(Over). Rebounds, assists and threes: todo (spec 17 Dec). |
+| Test season by season, then calibrate | passed | Walk-forward, rules in `docs/PHASE3_EVAL.md`. Calibration developed on 2022-23 only; test seasons run once for v1 and once for v3. v3: `docs/evidence/phase3_v3_results.json`. |
 
 | Exit check | Status | Evidence |
 | --- | --- | --- |
-| Beats recent-average baseline on unseen games | todo | |
-| Calibration plot reviewed by owner | todo | |
+| Beats recent-average baseline on unseen games | passed | v3, 85,672 test player-games (2023-24 to 2026-27): NLL 3.0627 vs baseline 3.1715; difference +0.109, 95% CI +0.102 to +0.117 (bootstrap by game date); better in every test season. MAE 4.58 vs 4.71. |
+| Calibration plot reviewed by owner | waiting (owner review) | `docs/evidence/phase3_v3_calibration.png`. Good between 30% and 60% (77k of 85k predictions within about 1.5 points); overconfident at the extremes (predicted 64% -> 58% actual, 74% -> 62%, 16% -> 11%). |
 | Market comparison reported | todo | |
 
 ## Spec update of 17 Dec 2026 (FR-14, FR-15)
@@ -131,3 +131,4 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | 17 Dec 2026 | Phase 2 built. Spec change log: main line, void rule, comparison portfolios (owner's choices). Starting values not in the spec, for owner review: at least 3 books for a consensus price; odds older than 30 min mean no bet. Pick task paused 01:58–02:00 IST while untested Phase 2 code was in place; no picks were locked during that time. 56 tests pass. |
 | 17 Dec 2026 | Owner updated the spec (FR-14, FR-15, trend inputs, more stats). The attached file lacked the earlier approved 17 Dec changes; merged into docs/SPEC.md keeping both. Phase 3 evaluation run was interrupted before output; 59 tests pass. |
 | 17 Dec 2026 | Owner approved the Phase 3 plan; D1 = free only; FR-15 timing = game by game (spec change-log row added). |
+| 17 Dec 2026 | Phase 3 v3 passes the baseline rule. Found and fixed in the trial: tonight's team features were blank because tonight's games were missing from the team history; production code (FR-14) needs the same fix and a test. Trial top 10 (spec 0.25 blend) saved before tip-off; Odds API 46 of 500 credits used. |

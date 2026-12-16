@@ -1,0 +1,101 @@
+{
+ "per_season": {
+  "2023-24": {
+   "n": 25795,
+   "train_rows": 93048,
+   "calib_rows": 25404,
+   "nll_model": 3.050817173678958,
+   "nll_base": 3.156032480756636,
+   "diff": 0.10521530707767757,
+   "diff_ci": [
+    0.09409783475396592,
+    0.11946683755293452
+   ],
+   "mae_model": 4.562390663135258,
+   "mae_base": 4.682788300304292,
+   "r_model": 10.309471090604074,
+   "q_early_exit": 0.10308144142241077,
+   "calib_a": 0.6861458678392598,
+   "calib_b": 0.02227754149306569,
+   "r_base": 2.659907518420562,
+   "model_version": "points-v3 (minutes x ppm, NB mixture, early-exit component, calibrated Over probability)"
+  },
+  "2024-25": {
+   "n": 25697,
+   "train_rows": 118452,
+   "calib_rows": 25795,
+   "nll_model": 3.0716889653730886,
+   "nll_base": 3.185540051179322,
+   "diff": 0.11385108580623353,
+   "diff_ci": [
+    0.10053271891177859,
+    0.13028376449998916
+   ],
+   "mae_model": 4.63060643617668,
+   "mae_base": 4.745261073647656,
+   "r_model": 10.923435778984047,
+   "q_early_exit": 0.11364553751650018,
+   "calib_a": 0.7055815923691106,
+   "calib_b": 0.014056908634775796,
+   "r_base": 2.722375177786425,
+   "model_version": "points-v3 (minutes x ppm, NB mixture, early-exit component, calibrated Over probability)"
+  },
+  "2025-26": {
+   "n": 26055,
+   "train_rows": 144247,
+   "calib_rows": 25697,
+   "nll_model": 3.073686955892683,
+   "nll_base": 3.1814845028641034,
+   "diff": 0.1077975469714207,
+   "diff_ci": [
+    0.09611303149319443,
+    0.12359692729111255
+   ],
+   "mae_model": 4.581328290497953,
+   "mae_base": 4.699693063817993,
+   "r_model": 8.692493028573127,
+   "q_early_exit": 0.0850306750233777,
+   "calib_a": 0.6328150831775854,
+   "calib_b": 0.030769230094006877,
+   "r_base": 2.6300979588661226,
+   "model_version": "points-v3 (minutes x ppm, NB mixture, early-exit component, calibrated Over probability)"
+  },
+  "2026-27": {
+   "n": 8125,
+   "train_rows": 169944,
+   "calib_rows": 26055,
+   "nll_model": 3.0372415095587137,
+   "nll_base": 3.144333367289549,
+   "diff": 0.10709185773083524,
+   "diff_ci": [
+    0.09625847423261062,
+    0.11779259622068323
+   ],
+   "mae_model": 4.501537253481338,
+   "mae_base": 4.757714676434676,
+   "r_model": 10.0326921481632,
+   "q_early_exit": 0.10118700740200634,
+   "calib_a": 0.7080227256608101,
+   "calib_b": 0.03880746609225472,
+   "r_base": 2.727507821618432,
+   "model_version": "points-v3 (minutes x ppm, NB mixture, early-exit component, calibrated Over probability)"
+  }
+ },
+ "pooled": {
+  "n": 85672,
+  "nll_model": 3.06274536883917,
+  "nll_base": 3.171514238813431,
+  "diff": 0.10876886997426088,
+  "diff_ci": [
+   0.10184516500351555,
+   0.11678597162945768
+  ],
+  "mae_model": 4.582839895642289,
+  "mae_base": 4.713773841391383,
+  "ref_line_logloss_model": 0.6715638845003313,
+  "ref_line_logloss_base": 0.6914439786905513,
+  "ref_line_brier_model": 0.23953769685697265,
+  "ref_line_brier_base": 0.24898649483378285
+ },
+ "pass": true
+}
