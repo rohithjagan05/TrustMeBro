@@ -6,14 +6,15 @@ Facts below come from the providers' docs as read on 17 Dec 2026, or from real r
 
 ## Blocking or near-blocking
 
-**I1. Odds quota is tight, and AU books add cost for no data (NFR-04).**
-The Odds API free plan gives 500 credits a month. One player-points snapshot of one game costs markets × regions: 1 credit for `us` only, 2 for `us,au`. The docs say player props are "mainly limited to US sports and US bookmakers", so `au` likely adds cost and no prices. The 2026–27 season has 1,230 games, about 215–240 a month.
-- Pick-time plus closing snapshot, `us` only: about 430–480 credits a month. That fits, with almost no room for retries.
-- Adding `au`: about 860–960 a month, which does not fit.
-- Proposal: use `us` only, and get results from `nba_api` instead of `/scores`, which costs credits. If OddsPapi's free historical odds include player props (Phase 0 extra test), take closing lines from there and spend Odds API credits only on the pick-time snapshot.
+**I1. Odds quota: two regions cost twice as much, and closing snapshots don't fit (NFR-04).**
+Measured on 17 Dec 2026, The Odds API charges 1 credit per game per region for `player_points`; `/events` is free. AU books do offer NBA player points: Sportsbet, PointsBet AU, BetRight and Neds all returned prices. (The first version of this item guessed they didn't, which was wrong.) The free plan gives 500 credits a month, and the 2026–27 season has 1,230 games, about 215–240 a month.
+- Pick-time snapshot only: `us` about 215–240 credits a month, `us,au` about 430–480.
+- Pick-time plus closing snapshot from The Odds API, both regions: about 860–960 a month, which does not fit.
+- OddsPapi's free historical odds include player points with timestamps (see the Phase 0 extra in STATUS). Its past-odds calls did not raise the request count, so closing lines from there cost nothing. One limit: at most 3 bookmakers per call, and OddsPapi does not list Sportsbet.
+- Proposal: pick-time snapshots from The Odds API, `us` only, about 240 credits a month, leaving room for retries. Closing lines from OddsPapi (DraftKings, FanDuel, Pinnacle). Results from `nba_api`, not `/scores`. Adding `au` fits only without retries, and its closing lines would need Odds API credits. Your call.
 
 **I2. Historical props are paid-only on The Odds API (Phase 5).**
-Both its pricing page and its guide say historical data is on paid plans only. Player props start 3 May 2023. Historical calls cost 10× the normal rate. On free data only, Phase 5 is skipped unless OddsPapi fills the gap. OddsPapi says its historical data starts January 2026, covering settled games only.
+Both its pricing page and its guide say historical data is on paid plans only. Player props start 3 May 2023. Historical calls cost 10× the normal rate. OddsPapi might fill part of the gap for free. It says its history starts January 2026 and covers settled games only, which would mean Jan–Apr 2026 and Oct 2026 onwards. Only one December 2026 game has been tested, so coverage of older games is unverified. Phase 5 may therefore be possible on free data, with one partial season. That is a test to run, not a promise.
 
 **I3. "Pushed to GitHub before tip-off" conflicts with "ask before pushing".**
 Hash-chained picks need an automatic push every game day. Proposal: you give a standing OK for the scheduled job to push only the `picks` and `ledger` export to one named private repository, and nothing else. Until then the hash chain stays local and is pushed by hand.

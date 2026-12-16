@@ -7,7 +7,7 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 ## Current position
 
 - **Phase:** 0, doing. Owner approved the Phase 0 plan on 17 Dec 2026.
-- **Blocked on:** `ODDS_API_KEY` and `ODDSPAPI_KEY` in `.env` (both odds probes are written and ready).
+- **Blocked on:** owner's choice of odds regions and closing-line source (SPEC_ISSUES I1), which decides the quota exit check.
 
 ## Owner decisions
 
@@ -23,14 +23,14 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | Task | Status | Evidence |
 | --- | --- | --- |
 | Create the repository, test runner and config file | passed | Local git repo; `.venv` on Python 3.11.9; `config.toml`, `pyproject.toml`, pinned `requirements.txt`; `pytest`: 5 passed on 17 Dec 2026 (NFR-02 secret tests incl. `.env` gitignored, URL key redaction) |
-| Get an odds API key and store it as a secret | waiting (owner adds keys to `.env`; template in `.env.example`) | |
-| Test each data source and count quota used per game day | doing | `nba_api`: real box score for game 0022600366 (SAS @ CLE, 15 Dec 2026), 25 player rows, saved under `data/raw/nba_api/`; 16 Dec games were not yet listed ~14 h after tip-off (lag noted). Injury report: real PDF `Injury-Report_2026-12-16_02_00PM.pdf` (9 pages) parsed; reports every 15 min; this season's older PDFs download, last season's return 403. Odds API: probe ready, needs key. Quota per game day estimated from docs in SPEC_ISSUES I1; to be confirmed from real `x-requests-*` headers. |
-| Extra: test whether OddsPapi's free tier returns past NBA player points odds, with timestamps and bookmaker names; show a real sample | waiting (needs key) | Docs: historical odds are free and use no quota, settled games only, data since Jan 2026, `createdAt` per price. Docs do not say whether the free plan includes player props (a 403 'Restricted access to player props' exists). Probe `probes/probe_oddspapi.py` ready. |
+| Get an odds API key and store it as a secret | passed | Owner added `ODDS_API_KEY` and `ODDSPAPI_KEY` to `.env` on 17 Dec 2026; `git check-ignore` confirms `.env` is ignored; NFR-02 tests pass with real keys present (5 passed). |
+| Test each data source and count quota used per game day | passed | `nba_api`: box scores for 0022600366 and 0022600365 saved; 16 Dec games not listed ~14 h after tip-off (lag). Injury report: `Injury-Report_2026-12-16_02_00PM.pdf` parsed, every 15 min; this season's old PDFs download, last season's return 403. The Odds API (real headers, `data/quota_log.csv`): `/events` cost 0; `player_points` event odds cost 1 per region (`us`: 6 books; `au`: 6 books incl. Sportsbet). OddsPapi: `request_count` 5 of 250 after tournaments, bookmakers, fixtures, markets, players; historical-odds and account calls were not counted. Per game day: Odds API about 7–8 credits per region (pick snapshot), OddsPapi about 1–2 requests. |
+| Extra: test whether OddsPapi's free tier returns past NBA player points odds, with timestamps and bookmaker names; show a real sample | passed | Lakers vs Pelicans (fixture `id1100013273719906`, tip 2026-12-15 03:10:39 UTC): DraftKings 45 and FanDuel 51 player-points markets, Pinnacle 9; every price has `createdAt`; book slugs map to names via `/v4/bookmakers`; player IDs map to names via `/v4/players` (all resolved). 14 players have main lines from both DraftKings and FanDuel (28 closing lines, margins about 6%); reproduce with `probes/sample_oddspapi_closing.py`. Caveats: in-game prices follow tip-off and must be cut at actual tip; FanDuel lists over-only alternate ladders; max 3 books per call; coverage of older games untested. |
 
 | Exit check | Status | Evidence |
 | --- | --- | --- |
-| One real game's odds and stats saved | doing (stats saved; odds need key) | |
-| Daily quota fits the plan | todo | |
+| One real game's odds and stats saved | passed | Game 0022600365 (NOP @ LAL, 14 Dec US date): OddsPapi pre-tip player points odds and nba_api box score both saved under `data/raw/`. Also a live Odds API snapshot for WAS @ BOS (17 Dec UTC), `us` and `au`. |
+| Daily quota fits the plan | waiting (owner choice in SPEC_ISSUES I1) | Proposed plan (`us` pick snapshots + OddsPapi closing) uses about 240 of 500 Odds API credits and 30–60 of 250 OddsPapi requests a month. |
 
 ## Phase 1: Data logger (FR-01, FR-02)
 
@@ -115,3 +115,4 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | --- | --- |
 | 17 Dec 2026 | Project folder created; spec copied to `docs/SPEC.md`; source docs checked (The Odds API, OddsPapi, nba_api, NBA injury report). |
 | 17 Dec 2026 | Phase 0 started. Repo, venv, config, tests set up. Real `nba_api` and injury report samples saved. Odds API and OddsPapi docs checked (findings in SPEC_ISSUES). Spec issues list rebuilt as `docs/SPEC_ISSUES.md`. |
+| 17 Dec 2026 | Keys added by owner. Real Odds API and OddsPapi samples saved; OddsPapi free historical player points confirmed. SPEC_ISSUES I1 corrected (AU books do offer NBA props) and I2 updated. 2 of 500 Odds API credits and 5 of 250 OddsPapi requests used. |
