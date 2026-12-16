@@ -13,3 +13,6 @@ __pycache__/
 data/
 *.sqlite
 *.db
+
+# Build output from the editable install
+*.egg-info/
