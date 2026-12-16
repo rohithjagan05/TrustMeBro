@@ -539,20 +539,22 @@ def job_decide(con, now: datetime | None = None) -> None:
 
 
 def job_settle_picks(con, now: datetime | None = None) -> None:
-    """Settle open picks once the box score is in (FR-11, void rule of 17 Dec 2026)."""
-    from .ledger import settle_pick
-    open_picks = con.execute("""SELECT p.* FROM picks p WHERE NOT EXISTS
-                                (SELECT 1 FROM ledger l WHERE l.pick_id = p.pick_id AND l.kind != 'stake')""").fetchall()
-    done = Counter()
-    for p in open_picks:
-        if not con.execute("SELECT 1 FROM player_games WHERE game_id = ?", (p["game_id"],)).fetchone():
-            continue                                      # box score not in yet
-        r = con.execute("SELECT points, played FROM player_games WHERE game_id = ? AND player_id = ?",
-                        (p["game_id"], p["player_id"])).fetchone()
-        res = settle_pick(con, p, r["points"] if r else None, bool(r and r["played"]), iso(utc_now()))
-        done[res] += 1
-    con.commit()
-    log("settle-picks", "info", f"settled {dict(done) or 'nothing'}; {len(open_picks) - sum(done.values())} still open")
+    """Settle open picks in both books once the box score is in (FR-11, FR-15, void rule of 17 Dec 2026)."""
+    from .ledger import BOOKS, settle_pick
+    for book, (P, L) in BOOKS.items():
+        open_picks = con.execute(f"""SELECT p.* FROM {P} p WHERE NOT EXISTS
+                                     (SELECT 1 FROM {L} l WHERE l.pick_id = p.pick_id AND l.kind != 'stake')""").fetchall()
+        done = Counter()
+        for p in open_picks:
+            if not con.execute("SELECT 1 FROM player_games WHERE game_id = ?", (p["game_id"],)).fetchone():
+                continue                                      # box score not in yet
+            r = con.execute("SELECT points, played FROM player_games WHERE game_id = ? AND player_id = ?",
+                            (p["game_id"], p["player_id"])).fetchone()
+            res = settle_pick(con, p, r["points"] if r else None, bool(r and r["played"]), iso(utc_now()), book=book)
+            done[res] += 1
+        con.commit()
+        log("settle-picks", "info", f"{book}: settled {dict(done) or 'nothing'}; "
+                                    f"{len(open_picks) - sum(done.values())} still open")
 
 
 def job_report(con, now: datetime | None = None) -> None:
@@ -579,13 +581,19 @@ def job_board(con, now: datetime | None = None) -> None:
     run(con, now)
 
 
+def job_model_only(con, now: datetime | None = None) -> None:
+    from .model_only import job_model_only as run
+    run(con, now)
+
+
 JOBS = {"schedule": job_schedule, "injuries": job_injuries, "pick-odds": job_pick_odds,
         "results": job_results, "closing": job_closing, "injuries-backfill": job_injuries_backfill,
         "rematch": job_rematch, "decide": job_decide, "settle-picks": job_settle_picks, "report": job_report,
-        "history": job_history, "board": job_board}
+        "history": job_history, "board": job_board,
+        "model-only": job_model_only}
 # pick: run often before tip-off (free calls plus 1 Odds API credit per game).
 # settle: run once a day (closing spends 1 OddsPapi request per run).
-GROUPS = {"pick": ["injuries", "pick-odds", "decide", "board", "report"],
+GROUPS = {"pick": ["injuries", "pick-odds", "decide", "board", "model-only", "report"],
           "settle": ["schedule", "results", "settle-picks", "closing", "injuries-backfill", "rematch", "history",
                      "report"],
           "run": list(JOBS)}
