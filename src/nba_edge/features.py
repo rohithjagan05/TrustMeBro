@@ -13,6 +13,8 @@ FEATURES = ["min_l1", "min_l3", "min_l5", "min_l10", "min_season", "pts_l5", "pt
             "ppm_l10", "ppm_season", "fga_pm_l10", "fta_pm_l10", "fg3a_pm_l10", "days_since_played",
             "missed_streak", "missed_prev", "home", "team_rest", "games_played_season", "career_games",
             "team_pace_l10", "opp_pace_l10", "opp_drtg_l10", "teammates_out_prev_min"]
+# Candidate inputs built but not used by v3 (trend tests, docs/PHASE3_EVAL.md).
+EXTRA = ["strength_gap", "strength_gap_abs"]
 
 
 def _player_rolling(played: pd.DataFrame) -> pd.DataFrame:
@@ -73,11 +75,17 @@ def build(pg: pd.DataFrame, tg: pd.DataFrame) -> pd.DataFrame:
     gt = t.groupby("team")
     t["pace_l10"] = gt["poss"].shift(1).groupby(t["team"]).rolling(10, min_periods=3).mean().reset_index(level=0, drop=True)
     t["drtg_l10"] = gt["drtg"].shift(1).groupby(t["team"]).rolling(10, min_periods=3).mean().reset_index(level=0, drop=True)
-    df = df.merge(t[["team", "game_id", "pace_l10"]].rename(columns={"pace_l10": "team_pace_l10"}),
-                  on=["team", "game_id"], how="left")
-    df = df.merge(t[["team", "game_id", "pace_l10", "drtg_l10"]].rename(
-        columns={"team": "opp", "pace_l10": "opp_pace_l10", "drtg_l10": "opp_drtg_l10"}),
+    t["net"] = 100 * t["pts"] / t["poss"].replace(0, np.nan) - t["drtg"]
+    t["net_l10"] = gt["net"].shift(1).groupby(t["team"]).rolling(10, min_periods=3).mean().reset_index(level=0, drop=True)
+    df = df.merge(t[["team", "game_id", "pace_l10", "net_l10"]].rename(
+        columns={"pace_l10": "team_pace_l10", "net_l10": "_team_net_l10"}), on=["team", "game_id"], how="left")
+    df = df.merge(t[["team", "game_id", "pace_l10", "drtg_l10", "net_l10"]].rename(
+        columns={"team": "opp", "pace_l10": "opp_pace_l10", "drtg_l10": "opp_drtg_l10", "net_l10": "_opp_net_l10"}),
         on=["opp", "game_id"], how="left")
+    # Blowout risk: how much stronger the player's team has been than the opponent (net rating, last 10 games).
+    df["strength_gap"] = df["_team_net_l10"] - df["_opp_net_l10"]
+    df["strength_gap_abs"] = df["strength_gap"].abs()
+    df = df.drop(columns=["_team_net_l10", "_opp_net_l10"])
 
     # Rolling stats over games played only.
     played = df[df["played"] == 1].copy()

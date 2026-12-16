@@ -68,18 +68,23 @@ class Baseline:
 class PointsModel:
     name = VERSION
 
-    def __init__(self, early_exit: bool = True):
+    def __init__(self, early_exit: bool = True, features: list[str] | None = None):
         self.early_exit = early_exit
         self.q = 0.0
+        self.features = list(features) if features is not None else list(FEATURES)
+
+    @property
+    def F(self) -> list[str]:
+        return getattr(self, "features", FEATURES)      # models pickled before inputs were configurable
 
     def fit(self, fit_df: pd.DataFrame, calib: pd.DataFrame):
-        self.min_model = LGBMRegressor(**LGBM).fit(fit_df[FEATURES], fit_df["minutes"])
+        self.min_model = LGBMRegressor(**LGBM).fit(fit_df[self.F], fit_df["minutes"])
         ppm = fit_df["points"] / fit_df["minutes"]
-        self.ppm_model = LGBMRegressor(**LGBM).fit(fit_df[FEATURES], ppm, sample_weight=fit_df["minutes"])
+        self.ppm_model = LGBMRegressor(**LGBM).fit(fit_df[self.F], ppm, sample_weight=fit_df["minutes"])
         # Out-of-sample minutes error, learned on the calibration season.
-        mu = self.min_model.predict(calib[FEATURES])
+        mu = self.min_model.predict(calib[self.F])
         self.sigma_model = LGBMRegressor(**{**LGBM, "n_estimators": 200}).fit(
-            calib[FEATURES].assign(mu_min=mu), np.abs(calib["minutes"] - mu) * np.sqrt(np.pi / 2))
+            calib[self.F].assign(mu_min=mu), np.abs(calib["minutes"] - mu) * np.sqrt(np.pi / 2))
         parts = self._parts(calib)
         y = calib["points"].to_numpy()
         if not self.early_exit:
@@ -110,9 +115,9 @@ class PointsModel:
         return 1 / (1 + np.exp(-(self.cal_a * z + self.cal_b)))
 
     def _parts(self, X):
-        mu = self.min_model.predict(X[FEATURES])
-        sigma = np.clip(self.sigma_model.predict(X[FEATURES].assign(mu_min=mu)), 1.0, None)
-        ppm = np.clip(self.ppm_model.predict(X[FEATURES]), 0.0, None)
+        mu = self.min_model.predict(X[self.F])
+        sigma = np.clip(self.sigma_model.predict(X[self.F].assign(mu_min=mu)), 1.0, None)
+        ppm = np.clip(self.ppm_model.predict(X[self.F]), 0.0, None)
         a, b = (1 - mu) / sigma, (55 - mu) / sigma
         mins = stats.truncnorm.ppf(Q[None, :], a[:, None], b[:, None], loc=mu[:, None], scale=sigma[:, None])
         exits = np.clip(mu[:, None] * EXIT_FRACS[None, :], 1, None)

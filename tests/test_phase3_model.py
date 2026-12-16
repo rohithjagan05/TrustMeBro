@@ -44,7 +44,7 @@ def test_fr02_features_use_only_past_games():
     m = (changed["player_id"] == target["player_id"]) & (changed["game_id"] == target["game_id"])
     changed.loc[m, ["points", "minutes", "fga"]] = [99, 47.0, 40]      # rewrite this game's outcome
     after = F.build(changed, team_games(changed))
-    row = lambda df: df[(df["player_id"] == target["player_id"]) & (df["game_id"] == target["game_id"])][F.FEATURES]
+    row = lambda df: df[(df["player_id"] == target["player_id"]) & (df["game_id"] == target["game_id"])][F.FEATURES + F.EXTRA]
     pd.testing.assert_frame_equal(row(base).reset_index(drop=True), row(after).reset_index(drop=True))
     later = after[(after["player_id"] == target["player_id"]) & (after["game_date"] > target["game_date"])]
     assert later["pts_l5"].iloc[0] != base.set_index(["player_id", "game_id"]).loc[
