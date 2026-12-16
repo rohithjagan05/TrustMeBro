@@ -72,6 +72,31 @@ The logged game days are too few for a verdict, so the comparison above is also 
 - *Paper betting check* (also reported, not a pass rule): flat 1-unit bets wherever the blend gives at least 3% EV at the best of the books' prices on that line. Reported: number of bets, ROI with a 95% bootstrap interval by game date, and closing-line value (pick-time price against the closing market probability). An ROI interval that includes 0 is not evidence of an edge.
 - Both seasons are also reported separately, and nothing is re-run after the results are seen except to fix a bug, which is recorded below with its effect.
 
+## Trend inputs: keep or drop (added 17 Dec 2026, before any trend result)
+
+Spec: "An input stays only if it improves predictions on later, unseen games." Each trend is a group of inputs:
+
+| Trend (spec) | Inputs |
+| --- | --- |
+| Recent minutes and form | min_l1, min_l3, min_l5, min_l10, pts_l5, pts_l10, ppm_l10, fga_pm_l10, fta_pm_l10, fg3a_pm_l10 |
+| Opponent defence | opp_drtg_l10 |
+| Pace | team_pace_l10, opp_pace_l10 |
+| Home or away | home |
+| Rest and back-to-backs | team_rest, days_since_played |
+| Absent teammates | teammates_out_prev_min |
+| Blowout risk (new) | strength_gap, strength_gap_abs: own team's minus opponent's net rating over each team's previous 10 games, signed and absolute |
+
+Season averages, missed-game flags, games played and career games are the base and are not tested. Injury-report absences are not tested: the official reports are only logged from this season, so there is no earlier season to test them on.
+
+**Data:** the calibration-development split only. Fit on 2018-19 to 2020-21, calibrate on 2021-22, judge on 2022-23. The test seasons (2023-24 to 2026-27) are not used for any keep-or-drop decision.
+
+**Rule:** primary metric NLL, bootstrap of 2,000 resamples by game date, as above.
+- An existing trend stays if removing it makes 2022-23 NLL worse with the 95% interval of (without - with) above 0. Otherwise it is dropped.
+- Blowout risk is added if adding it to v3 improves 2022-23 NLL with the 95% interval of (v3 - with) above 0.
+- Each trend is judged against full v3, one at a time. The resulting input set is then fitted once on the same split and reported against v3.
+
+**What happens next:** if the input set is unchanged, v3 stays. If it changes, the new set is v4. v4 is run once on the test seasons under the same pass rule and reported beside v3; it replaces v3 on the board and FR-15 only if it passes the baseline rule. The past-games market comparison stays on v3 as frozen, and a v4 comparison would be reported separately and labelled as such.
+
 ## Change log
 
 | Date | Change | Approved by |
@@ -79,3 +104,4 @@ The logged game days are too few for a verdict, so the comparison above is also 
 | 17 Dec 2026 | First version | - |
 | 17 Dec 2026 | Record only, rules unchanged: model v1 was run once on the test seasons. It passed the NLL rule but was overconfident on high Over probabilities. Calibration fixes are developed on 2022-23 only (fit to 2020-21, calibrate on 2021-22), and the test seasons are run once more for the final version. | - |
 | 17 Dec 2026 | Added the past-games market comparison rules, before any market comparison result. | Owner ("if you approve, I approve and you can move forward") |
+| 17 Dec 2026 | Added the trend keep-or-drop rules, before any trend result. | Owner ("any work that can be completed in parallel, you can finish it") |
