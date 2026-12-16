@@ -48,9 +48,34 @@ On logged game days that have closing lines and box scores, compare at the closi
 
 Each gets log loss and Brier score against the outcome. The number of player-lines is stated. With few game days, this is evidence, not a verdict.
 
+## Market comparison on past games (added 17 Dec 2026, before any result)
+
+The logged game days are too few for a verdict, so the comparison above is also run on past games with free OddsPapi history. This is still reported, not a pass rule, but these are the rules for reading it.
+
+**Games:** every NBA regular-season and NBA Cup game from 1 Jan 2026 (start of OddsPapi history) to the last settled game, where OddsPapi has a finished fixture that matches the teams and a tip-off within 3 hours. Unmatched games are counted and listed, not dropped silently.
+
+**Lines:** DraftKings, FanDuel and Pinnacle, full-game player points, both sides active.
+- Each book's main line = its line with prices closest to even. Consensus line = the main line most books share; ties go to the line nearer even.
+- Market probability = median of the de-margined (multiplicative) Over probabilities of the books at the consensus line. At least 2 books are needed (only 3 books are available from this source; the portfolio rule's 3-book minimum still applies to real picks).
+- Two time points: **pick time** (last prices before tip-off minus 60 minutes, as our picks would see them) and **closing** (last prices before the actual tip-off). Pick time is primary.
+- A line that is a whole number and lands exactly is a push and is left out of log loss and Brier.
+- Players who do not play (no minutes, or no box-score row) are left out, as the bets would be void.
+
+**Model:** v3 exactly as committed in 48d5ba8, no refitting or tuning. Each game is predicted by the walk-forward model for its season (2025-26 games: trained before 2025-26; 2026-27 games: trained before 2026-27), using only games before that date. Rows where the model has fewer than 5 earlier games for the player are left out and counted.
+
+**Compared:** at the same lines, the market probability, the model probability, and the blend market + w x (model - market).
+- w = 0.25 (spec start) is reported on all games.
+- The best w on a grid 0, 0.05, ..., 1 is found on 1 Jan to 30 Jun 2026 only, then checked once on 2026-27 games. The 2026-27 number is the honest one.
+
+**Reading the result:**
+- *The model adds information* if, on 2026-27 games, the blend with the 1 Jan to 30 Jun w has lower log loss than the market and the 95% bootstrap interval (2,000 resamples by game date) of (market - blend) is above 0. If the chosen w is 0, the answer is no.
+- *Paper betting check* (also reported, not a pass rule): flat 1-unit bets wherever the blend gives at least 3% EV at the best of the books' prices on that line. Reported: number of bets, ROI with a 95% bootstrap interval by game date, and closing-line value (pick-time price against the closing market probability). An ROI interval that includes 0 is not evidence of an edge.
+- Both seasons are also reported separately, and nothing is re-run after the results are seen except to fix a bug, which is recorded below with its effect.
+
 ## Change log
 
 | Date | Change | Approved by |
 | --- | --- | --- |
 | 17 Dec 2026 | First version | - |
 | 17 Dec 2026 | Record only, rules unchanged: model v1 was run once on the test seasons. It passed the NLL rule but was overconfident on high Over probabilities. Calibration fixes are developed on 2022-23 only (fit to 2020-21, calibrate on 2021-22), and the test seasons are run once more for the final version. | - |
+| 17 Dec 2026 | Added the past-games market comparison rules, before any market comparison result. | Owner ("if you approve, I approve and you can move forward") |

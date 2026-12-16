@@ -67,7 +67,7 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | Exit check | Status | Evidence |
 | --- | --- | --- |
 | Beats recent-average baseline on unseen games | passed | v3, 85,672 test player-games (2023-24 to 2026-27): NLL 3.0627 vs baseline 3.1715; difference +0.109, 95% CI +0.102 to +0.117 (bootstrap by game date); better in every test season. MAE 4.58 vs 4.71. |
-| Calibration plot reviewed by owner | waiting (owner review) | `docs/evidence/phase3_v3_calibration.png`. Good between 30% and 60% (77k of 85k predictions within about 1.5 points); overconfident at the extremes (predicted 64% -> 58% actual, 74% -> 62%, 16% -> 11%). |
+| Calibration plot reviewed by owner | passed (with condition) | `docs/evidence/phase3_v3_calibration.png`. Good between 30% and 60% (77k of 85k predictions within about 1.5 points). At the extremes the model overstates the Over chance (predicted 64% -> 58% actual, 74% -> 62%, 16% -> 11%, 8% -> 2%); PIT spike at 0 = more very low games than predicted. Owner approved on 17 Dec 2026 on Claude's recommendation, on condition that raw model probabilities are never used alone for stakes: only shrunk towards the market (spec blend) until the market comparison shows how much to trust them. |
 | Market comparison reported | todo | |
 
 ## Spec update of 17 Dec 2026 (FR-14, FR-15)
