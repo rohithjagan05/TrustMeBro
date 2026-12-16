@@ -53,3 +53,4 @@ Each gets log loss and Brier score against the outcome. The number of player-lin
 | Date | Change | Approved by |
 | --- | --- | --- |
 | 17 Dec 2026 | First version | - |
+| 17 Dec 2026 | Record only, rules unchanged: model v1 was run once on the test seasons. It passed the NLL rule but was overconfident on high Over probabilities. Calibration fixes are developed on 2022-23 only (fit to 2020-21, calibrate on 2021-22), and the test seasons are run once more for the final version. | - |
