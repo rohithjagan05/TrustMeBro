@@ -7,13 +7,13 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 ## Current position
 
 - **Phase:** 3 started (owner OK 17 Dec 2026), paused for the 17 Dec spec update (FR-14, FR-15, trend inputs, more stat types). Phases 1 and 2 exit checks: waiting on real game days.
-- **Blocked on:** owner OK on how the 17 Dec spec changes fit the Phase 3 plan.
+- **Blocked on:** nothing. Owner approved the Phase 3 plan on 17 Dec 2026 (trend testing, FR-14, FR-15 game by game, free data only).
 
 ## Owner decisions
 
 | # | Decision | Status | Answer |
 | --- | --- | --- | --- |
-| D1 | Paid odds data or free tier only? | open (default: free only) | |
+| D1 | Paid odds data or free tier only? | decided 17 Dec 2026 | Free only. No paid data; other stats checked after games only. |
 | D2 | Where the daily job runs | decided 17 Dec 2026 | Owner's computer, for now |
 | D3 | Accept the starting risk limits and the 500-bet review point? | open | |
 | D4 | Spec issues I1–I18 in `docs/SPEC_ISSUES.md` | partly decided | I1: plan A approved 17 Dec 2026 (spec change-log row added). I4: picks 60–90 min before tip-off, with fallbacks (owner, 17 Dec 2026). Others open. |
@@ -130,3 +130,4 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | 17 Dec 2026 | Fallbacks added (backfilled pick prices, missed injury reports, 7-day catch-up). Fixed a bug that stored closing lines twice (973 duplicates removed, regression test added). Aliases for Yang Hansen and Ron Holland. Scheduled tasks registered and tested. Usage: Odds API 7 of 500 credits, OddsPapi 13 of 250 requests. |
 | 17 Dec 2026 | Phase 2 built. Spec change log: main line, void rule, comparison portfolios (owner's choices). Starting values not in the spec, for owner review: at least 3 books for a consensus price; odds older than 30 min mean no bet. Pick task paused 01:58–02:00 IST while untested Phase 2 code was in place; no picks were locked during that time. 56 tests pass. |
 | 17 Dec 2026 | Owner updated the spec (FR-14, FR-15, trend inputs, more stats). The attached file lacked the earlier approved 17 Dec changes; merged into docs/SPEC.md keeping both. Phase 3 evaluation run was interrupted before output; 59 tests pass. |
+| 17 Dec 2026 | Owner approved the Phase 3 plan; D1 = free only; FR-15 timing = game by game (spec change-log row added). |

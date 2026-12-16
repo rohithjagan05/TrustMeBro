@@ -84,7 +84,7 @@ Version 1 is a Python batch pipeline with a local database and no web app.
 - Stats: `nba_api`, an unofficial library.
 - Injuries: the official NBA injury report.
 
-**Tables:** `games`, `players`, `player_games`, `injuries`, `odds_snapshots`, `predictions`, `picks`, `ledger`. `picks` and `ledger` are append-only; each pick is hash-chained and pushed to GitHub before tip-off.
+**Tables:** `games`, `players`, `player_games`, `injuries`, `odds_snapshots`, `predictions`, `picks`, `ledger`, plus `model_only_picks` and `model_only_ledger` for FR-15. `picks` and `ledger` are append-only; each pick is hash-chained and pushed to GitHub before tip-off.
 
 **Modelling**
 
@@ -199,12 +199,14 @@ The board gives a prediction for every player with a line, even when the main po
 
 Build FR-14 with the Phase 3 model and FR-15 straight after it.
 
+**FR-15 timing:** games tip off at different times, so FR-15 picks are taken game by game. When a game's pick-time odds arrive, its biggest model-to-market gaps are taken until the day's 5 bets are used. Earlier games therefore have priority; the report says so. FR-15 picks and ledger use their own tables.
+
 ## Open decisions and change log
 
 **Open decisions**
 
-- [ ] Paid odds data or free tier only? Free only means Phase 5 is likely skipped.
-- [ ] Where does the daily job run: GitHub Actions or your own computer?
+- [x] Paid odds data or free tier only? **Free only** (owner, 17 Dec 2026). Phase 5 is likely skipped, and rebounds, assists and threes are checked after games against free historical odds, not bet at pick time.
+- [x] Where does the daily job run: GitHub Actions or your own computer? **Owner's computer** (17 Dec 2026).
 - [ ] Accept the starting risk limits and the 500-bet review point?
 
 **Change log**
@@ -215,3 +217,4 @@ Build FR-14 with the Phase 3 model and FR-15 straight after it.
 | 17 Dec 2026 | Odds source: US books only from The Odds API at pick time; closing lines from OddsPapi free historical odds (was: US and AU books) | Free quota: US+AU pick and closing snapshots need about 860–960 of 500 monthly credits; plan A uses about 240. Owner approved plan A (SPEC_ISSUES I1) on 17 Dec 2026 |
 | 17 Dec 2026 | Added main-line, settlement (void) and comparison-portfolio rules | Were undefined (SPEC_ISSUES I6, I10, I16, I17); owner chose the recommended options on 17 Dec 2026. Real data: 3 late scratches had odds but no box-score row; best-price line shopping never reached +3% EV |
 | 17 Dec 2026 | Added FR-14, FR-15 and trend inputs; more stat types in Phase 3 | More daily predictions |
+| 17 Dec 2026 | Free data only; FR-15 picks taken game by game (earlier games first), own tables; open decisions updated | Owner chose free only and asked for the recommended FR-15 option. Taking all 5 at once would need about 450 of 500 monthly credits and stale odds for later games (NFR-03) |
