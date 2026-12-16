@@ -1,0 +1,248 @@
+"""Daily picks board (FR-14): the model's own prediction for every player points line.
+
+For each game whose pick-time odds have arrived (and before tip-off), every player with a line gets:
+predicted points, calibrated P(Over) and P(Under) at the consensus line, and the model's lean.
+The market's fair probability is shown beside it for context only. Players without enough data are
+listed with the reason, so "every line with enough data appears" can be checked.
+
+Each game's board is written once, before tip-off, to data/boards/<US date>/<game_id>.json and never
+changed afterwards. data/boards/<US date>.md is rebuilt from those files. Times shown in IST.
+The model is the v3 walk-forward model for the current season (the setup evaluated in Phase 3),
+trained once and cached in data/models/. Not a ledger; places no bets.
+"""
+from __future__ import annotations
+
+import json
+import pickle
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from statistics import median
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+
+from . import features as F
+from .config import ROOT, load_config
+from .history import CURRENT
+from .market import devig
+from .model import GRID, VERSION, PointsModel
+
+CFG = load_config()
+DATA = ROOT / CFG["paths"]["data_dir"]
+BOARDS = DATA / "boards"
+MODELS = DATA / "models"
+IST = ZoneInfo(CFG["time"]["display_tz"])
+MIN_PRIOR_GAMES = 5
+MAX_AGE = CFG["portfolio"]["max_snapshot_age_minutes"]
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ist(utc: str) -> str:
+    return datetime.fromisoformat(utc.replace("Z", "+00:00")).astimezone(IST).strftime("%d %b %H:%M")
+
+
+# ---------------------------------------------------------------- model and features
+
+def load_history() -> tuple[pd.DataFrame, pd.DataFrame]:
+    H = DATA / "history"
+    return (pd.read_csv(H / "player_games.csv.gz", dtype={"game_id": str}),
+            pd.read_csv(H / "team_games.csv.gz", dtype={"game_id": str}))
+
+
+def load_model(season: str = CURRENT) -> PointsModel:
+    """The walk-forward model for `season`: fit on seasons before the previous one, calibrated on the previous one."""
+    from . import evaluate as E
+
+    MODELS.mkdir(parents=True, exist_ok=True)
+    path = MODELS / f"{VERSION.split()[0]}_{season}.pkl"
+    if path.exists():
+        return pickle.loads(path.read_bytes())
+    fit_df, calib, _ = E.split(E.load(), season)
+    model = PointsModel().fit(fit_df, calib)
+    path.write_bytes(pickle.dumps(model))
+    return model
+
+
+def add_tonight(pg: pd.DataFrame, tg: pd.DataFrame, game: dict, players: list[tuple[int, str, str]],
+                season: str = CURRENT) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Append placeholder rows for one upcoming game so features can be built for it.
+
+    players: (player_id, name, team). The outcome fields are placeholders; features use only earlier
+    games (FR-02). Both teams' rows are added to the team history too, or pace and opponent-defence
+    features come out blank (found in the 16 Dec trial)."""
+    rows = [dict(season=season, game_id=game["game_id"], game_date=game["game_date_us"], player_id=int(pid),
+                 player_name=name, team=team, home=int(team == game["home"]),
+                 opp=game["away"] if team == game["home"] else game["home"],
+                 minutes=1.0, points=0, fga=0, fta=0, fg3a=0, tov=0, oreb=0, ast=0, inferred_dnp=0)
+            for pid, name, team in players]
+    teams = [dict(season=season, game_id=game["game_id"], game_date=game["game_date_us"], team=t, opp=o)
+             for t, o in ((game["home"], game["away"]), (game["away"], game["home"]))]
+    return (pd.concat([pg, pd.DataFrame(rows)], ignore_index=True),
+            pd.concat([tg, pd.DataFrame(teams)], ignore_index=True))
+
+
+# ---------------------------------------------------------------- lines
+
+def consensus_lines(rows) -> list[dict]:
+    """Per player: each book's main line (prices closest to even), the consensus line (most books;
+    ties to the middle line, as in portfolios.candidates) and the market's median fair P(Over)."""
+    by_player: dict = {}
+    for r in rows:
+        by_player.setdefault((r["player_id"], r["player_name_raw"]), []).append(r)
+    out = []
+    for (pid, raw), rs in by_player.items():
+        main = {}
+        for r in rs:
+            cur = main.get(r["bookmaker"])
+            if cur is None or abs(r["over_price"] - r["under_price"]) < abs(cur["over_price"] - cur["under_price"]):
+                main[r["bookmaker"]] = r
+        counts = Counter(r["line"] for r in main.values())
+        top = max(counts.values())
+        lines = sorted(l for l, c in counts.items() if c == top)
+        line = lines[len(lines) // 2]
+        books = [r for r in main.values() if r["line"] == line]
+        out.append({"player_id": pid, "player_name": raw, "line": line, "books": len(books),
+                    "market_p_over": median(devig(b["over_price"], b["under_price"])[0] for b in books),
+                    "odds_time_utc": max(b["fetched_utc"] for b in books)})
+    return out
+
+
+def latest_pick_rows(con, game_id: str) -> list:
+    return con.execute("""SELECT s.* FROM odds_snapshots s
+                          JOIN (SELECT bookmaker, MAX(fetched_utc) f FROM odds_snapshots
+                                WHERE game_id = ? AND snapshot_type = 'pick' GROUP BY bookmaker) l
+                            ON l.bookmaker = s.bookmaker AND l.f = s.fetched_utc
+                          WHERE s.game_id = ? AND s.snapshot_type = 'pick'""", (game_id, game_id)).fetchall()
+
+
+# ---------------------------------------------------------------- board
+
+def predict_game(game: dict, lines: list[dict], pg: pd.DataFrame, tg: pd.DataFrame, model: PointsModel,
+                 roster: dict[int, str]) -> list[dict]:
+    """One board row per player line; rows without a prediction carry a reason."""
+    last_team = pg.sort_values("game_date").groupby("player_id")["team"].last()
+    rows, players = [], []
+    for ln in lines:
+        row = {**ln, "prediction": None, "reason": ""}
+        pid = ln["player_id"]
+        if pid is None:
+            row["reason"] = "name not matched to a player"
+        else:
+            team = roster.get(int(pid)) or last_team.get(int(pid))
+            if team not in (game["home"], game["away"]):
+                row["reason"] = f"player's team ({team}) is not in this game"
+            else:
+                row["team"] = team
+                players.append((int(pid), ln["player_name"], team))
+        rows.append(row)
+    if players:
+        pg2, tg2 = add_tonight(pg, tg, game, players)
+        X = F.build(pg2, tg2)
+        X = X[X["game_id"] == game["game_id"]].set_index("player_id")
+        for row in rows:
+            if row["reason"] or int(row["player_id"]) not in X.index:
+                row["reason"] = row["reason"] or "no feature row"
+                continue
+            x = X.loc[[int(row["player_id"])]]
+            if x["career_games"].iloc[0] < MIN_PRIOR_GAMES or pd.isna(x["pts_l10"].iloc[0]):
+                row["reason"] = f"fewer than {MIN_PRIOR_GAMES} earlier games played"
+                continue
+            blank = [c for c in ("team_pace_l10", "opp_pace_l10", "opp_drtg_l10") if pd.isna(x[c].iloc[0])]
+            pmf = model.pmf(x)
+            p = float(model.p_over(x, np.array([row["line"]]))[0])
+            row.update({"predicted_points": round(float(pmf[0] @ GRID), 1), "p_over": round(p, 4),
+                        "p_under": round(1 - p, 4), "lean": "Over" if p > 0.5 else "Under",
+                        "recent_avg_l10": round(float(x["pts_l10"].iloc[0]), 1),
+                        "gap_vs_market": round(p - row["market_p_over"], 4),
+                        "blank_team_features": blank, "prediction": True})
+    return rows
+
+
+def write_game_board(con, game, now: datetime, pg, tg, model, roster) -> dict | None:
+    """Write the game's board once, before tip-off. Returns it, or None if not due."""
+    path = BOARDS / game["game_date_us"] / f"{game['game_id']}.json"
+    if path.exists() or game["tip_utc"] <= iso(now):
+        return None
+    # Same freshness rule as the portfolios (NFR-03): only odds fetched in the last MAX_AGE minutes,
+    # so a frozen board never rests on an early or stale snapshot.
+    last = con.execute("SELECT MAX(fetched_utc) FROM odds_snapshots WHERE game_id = ? AND snapshot_type = 'pick'",
+                       (game["game_id"],)).fetchone()[0]
+    if last is None or last < iso(now - timedelta(minutes=MAX_AGE)):
+        return None
+    lines = consensus_lines(latest_pick_rows(con, game["game_id"]))
+    if not lines:
+        return None
+    rows = predict_game(dict(game), lines, pg, tg, model, roster)
+    board = {"game_id": game["game_id"], "game_date_us": game["game_date_us"], "tip_utc": game["tip_utc"],
+             "matchup": f"{game['away']} @ {game['home']}", "written_utc": iso(now),
+             "model_version": f"{VERSION.split()[0]} ({CURRENT} walk-forward)", "rows": rows,
+             "note": "FR-14 board: the model's own view. Not a bet and not a ledger entry."}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(board, indent=1), encoding="utf-8")
+    return board
+
+
+def render(date_us: str) -> str:
+    games = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((BOARDS / date_us).glob("*.json"))]
+    games.sort(key=lambda g: g["tip_utc"])
+    out = [f"# Picks board, US date {date_us}", "",
+           "The model's own prediction for every player points line (FR-14). Market = bookmakers' median fair "
+           "chance, for context. Not bets. Times in IST. Each game's board is frozen when written, before tip-off.",
+           "", "Caution: at the extremes the model overstates the Over chance (Phase 3 calibration), so large "
+           "gaps to the market are less reliable than they look.", ""]
+    for g in games:
+        ok = [r for r in g["rows"] if r.get("prediction")]
+        miss = [r for r in g["rows"] if not r.get("prediction")]
+        out += [f"## {g['matchup']}, tip {ist(g['tip_utc'])} IST", "",
+                f"Written {ist(g['written_utc'])} IST, model {g['model_version']}. "
+                f"{len(ok)} players predicted, {len(miss)} without a prediction.", "",
+                "| Player | Line | Predicted | Recent 10 | Over | Under | Lean | Market Over | Gap | Books |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for r in sorted(ok, key=lambda r: -abs(r["gap_vs_market"])):
+            out.append(f"| {r['player_name']} | {r['line']} | {r['predicted_points']} | {r['recent_avg_l10']} | "
+                       f"{r['p_over']:.0%} | {r['p_under']:.0%} | {r['lean']} | {r['market_p_over']:.0%} | "
+                       f"{r['gap_vs_market']:+.0%} | {r['books']} |")
+        if miss:
+            out += ["", "No prediction: " + "; ".join(f"{r['player_name']} ({r['reason']})" for r in miss)]
+        out.append("")
+    if not games:
+        out.append("No game boards yet (pick-time odds arrive 60-90 minutes before each tip-off).")
+    return "\n".join(out) + "\n"
+
+
+def job_board(con, now: datetime | None = None) -> list[dict]:
+    from .logger import log
+
+    now = now or utc_now()
+    due = [g for g in con.execute("""SELECT * FROM games g WHERE tip_utc > ? AND EXISTS
+                                     (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id
+                                      AND s.snapshot_type = 'pick' AND s.fetched_utc >= ?) ORDER BY tip_utc""",
+                                  (iso(now), iso(now - timedelta(minutes=MAX_AGE)))).fetchall()
+           if not (BOARDS / g["game_date_us"] / f"{g['game_id']}.json").exists()]
+    if not due:
+        log("board", "info", "no game due a board")
+        return []
+    pg, tg = load_history()
+    model = load_model()
+    roster = {r["player_id"]: r["team"] for r in con.execute("SELECT player_id, team FROM players")}
+    written = []
+    for g in due:
+        b = write_game_board(con, g, now, pg, tg, model, roster)
+        if b is None:
+            continue
+        written.append(b)
+        n_ok = sum(1 for r in b["rows"] if r.get("prediction"))
+        blank = sum(1 for r in b["rows"] if r.get("blank_team_features"))
+        log("board", "info" if not blank else "gap",
+            f"board written: {n_ok} of {len(b['rows'])} lines predicted; {blank} with blank team features", g["game_id"])
+    for d in {g["game_date_us"] for g in due}:
+        (BOARDS / f"{d}.md").write_text(render(d), encoding="utf-8")
+    return written

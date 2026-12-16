@@ -68,13 +68,13 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | --- | --- | --- |
 | Beats recent-average baseline on unseen games | passed | v3, 85,672 test player-games (2023-24 to 2026-27): NLL 3.0627 vs baseline 3.1715; difference +0.109, 95% CI +0.102 to +0.117 (bootstrap by game date); better in every test season. MAE 4.58 vs 4.71. |
 | Calibration plot reviewed by owner | passed (with condition) | `docs/evidence/phase3_v3_calibration.png`. Good between 30% and 60% (77k of 85k predictions within about 1.5 points). At the extremes the model overstates the Over chance (predicted 64% -> 58% actual, 74% -> 62%, 16% -> 11%, 8% -> 2%); PIT spike at 0 = more very low games than predicted. Owner approved on 17 Dec 2026 on Claude's recommendation, on condition that raw model probabilities are never used alone for stakes: only shrunk towards the market (spec blend) until the market comparison shows how much to trust them. |
-| Market comparison reported | todo | |
+| Market comparison reported | doing | Rules frozen 17 Dec (commit 91e0845), code and tests committed before results (a0ba394). Free OddsPapi history: none in Jan 2026, thin Feb-Apr (no DraftKings), full from May. Download running. |
 
 ## Spec update of 17 Dec 2026 (FR-14, FR-15)
 
 | Task | Status | Evidence |
 | --- | --- | --- |
-| FR-14 daily picks board (model prediction and lean for every line) | todo | |
+| FR-14 daily picks board (model prediction and lean for every line) | passed (code); running | `src/nba_edge/board.py`, job `board` in the pick group. Per game, once, before tip-off and only from pick-time odds under 30 min old: predicted points, calibrated Over/Under chance and lean at the consensus line, market chance for context; players without a prediction listed with the reason. Model = the evaluated 2026-27 walk-forward v3 (cached; q 0.101, r 10.03, Platt a 0.708 b 0.039, identical to `phase3_v3_results.json`). Tonight's team rows are added so team features are not blank (16 Dec trial bug). New `history` job in the settle group refreshes game logs daily. Tests: `tests/test_fr14_board.py` (3). First real run 17 Dec 04:04 IST, US 16 Dec: 5 games, 73 of 73 lines predicted, 0 with blank team features (`data/boards/2026-12-16.md`). |
 | FR-15 model-only ledger (5 biggest model-to-market gaps, flat ₹10, own ₹500) | todo | |
 | Trend inputs kept only if they improve later, unseen games | todo | |
 | Rebounds, assists and threes models | todo | |

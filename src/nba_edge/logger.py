@@ -567,13 +567,27 @@ def job_report(con, now: datetime | None = None) -> None:
 
 # ---------------------------------------------------------------- CLI
 
+def job_history(con) -> None:
+    """Refresh the current season's game logs used by the model's features (FR-02, FR-14)."""
+    from .history import build
+    pg, _ = build(refresh_current=True)
+    log("history", "info", f"history refreshed: {len(pg)} player-game rows, last game date {pg['game_date'].max()}")
+
+
+def job_board(con, now: datetime | None = None) -> None:
+    from .board import job_board as run
+    run(con, now)
+
+
 JOBS = {"schedule": job_schedule, "injuries": job_injuries, "pick-odds": job_pick_odds,
         "results": job_results, "closing": job_closing, "injuries-backfill": job_injuries_backfill,
-        "rematch": job_rematch, "decide": job_decide, "settle-picks": job_settle_picks, "report": job_report}
+        "rematch": job_rematch, "decide": job_decide, "settle-picks": job_settle_picks, "report": job_report,
+        "history": job_history, "board": job_board}
 # pick: run often before tip-off (free calls plus 1 Odds API credit per game).
 # settle: run once a day (closing spends 1 OddsPapi request per run).
-GROUPS = {"pick": ["injuries", "pick-odds", "decide", "report"],
-          "settle": ["schedule", "results", "settle-picks", "closing", "injuries-backfill", "rematch", "report"],
+GROUPS = {"pick": ["injuries", "pick-odds", "decide", "board", "report"],
+          "settle": ["schedule", "results", "settle-picks", "closing", "injuries-backfill", "rematch", "history",
+                     "report"],
           "run": list(JOBS)}
 
 
