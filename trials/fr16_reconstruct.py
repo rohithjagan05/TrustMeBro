@@ -16,7 +16,8 @@ from nba_edge import picks as P
 from nba_edge.config import ROOT
 
 DATE = sys.argv[1]
-OUT = ROOT / "trials" / f"{DATE}_fr16_reconstructed"
+SUF = sys.argv[2] if len(sys.argv) > 2 else ""
+OUT = ROOT / "trials" / f"{DATE}_fr16_reconstructed{SUF}"
 real = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (B.BOARDS / DATE).glob("*.json")}
 from nba_edge import db as dbmod
 con = dbmod.connect()
@@ -45,5 +46,5 @@ for b in boards:
 import shutil
 shutil.rmtree(B.BOARDS, ignore_errors=True)
 md = P.render(DATE, boards).replace("# Today's picks", "# RECONSTRUCTED picks (from pre-tip data)", 1)
-(ROOT / "trials" / f"{DATE}_fr16_reconstructed.md").write_text(md, encoding="utf-8")
+(ROOT / "trials" / f"{DATE}_fr16_reconstructed{SUF}.md").write_text(md, encoding="utf-8")
 print("written", OUT)
