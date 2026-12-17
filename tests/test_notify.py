@@ -5,6 +5,7 @@ import pytest
 import requests
 
 from nba_edge import db as dbmod
+from nba_edge import board as board_mod
 from nba_edge import notify as N
 from nba_edge.picks import THRESHOLDS
 
@@ -24,6 +25,7 @@ def env(tmp_path, monkeypatch):
     (tmp_path / "2021-01-10").mkdir()
     (tmp_path / "2021-01-10" / "G1.json").write_text(json.dumps(board("G1", "2021-01-11T00:00:00Z")), encoding="utf-8")
     monkeypatch.setattr(N, "BOARDS", tmp_path)
+    monkeypatch.setattr(board_mod, "BOARDS", tmp_path)
     monkeypatch.setattr(N, "SENT", tmp_path / "notified.json")
     keys = {"TELEGRAM_BOT_TOKEN": "FAKE-TOKEN-123", "TELEGRAM_CHAT_ID": "42"}
     monkeypatch.setattr(N, "get_secret", keys.get)

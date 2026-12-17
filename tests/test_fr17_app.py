@@ -8,6 +8,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from nba_edge import db as dbmod
+from nba_edge import board as board_mod
 from nba_edge import ui
 from nba_edge.picks import THRESHOLDS
 
@@ -35,6 +36,7 @@ def fake(tmp_path, monkeypatch):
     (tmp_path / DATE / "G1.json").write_text(json.dumps(board), encoding="utf-8")
     con.commit()
     monkeypatch.setattr(ui, "BOARDS", tmp_path)
+    monkeypatch.setattr(board_mod, "BOARDS", tmp_path)   # boards_for (shared loader) reads it there
 
     def ro():                                   # like the app: a new read-only connection per request
         c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)

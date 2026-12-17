@@ -4,7 +4,8 @@ Probabilities start from the bookmakers' line, the most accurate number found in
 points distribution is shifted until its chance of going over the line equals the market's fair chance,
 then milestone chances (10+, 15+, ... points) are read from the shifted distribution.
 
-Writes data/picks/<US date>.md (and data/picks/latest.md) from the frozen FR-14 boards. Predictions to
+Writes data/picks/<US date>.md (and data/picks/latest.md) from the frozen FR-14 boards, or a game's early
+board (the evening before) until its final board exists. Predictions to
 follow, not bets: nothing here enters a ledger.
 
 Usage: .venv/Scripts/python -m nba_edge.picks [DATE] | check
@@ -151,7 +152,8 @@ def candidates(boards: list[dict], per_game: int | None = PER_GAME, mode: str = 
             c = r.get("context") or {}
             if c.get("own_status") in ("Out", "Doubtful"):
                 continue
-            base = {"game": b["matchup"], "tip_utc": b["tip_utc"], "game_id": b["game_id"], "row": r}
+            base = {"game": b["matchup"], "tip_utc": b["tip_utc"], "game_id": b["game_id"], "row": r,
+                    "stage": b.get("stage", "final"), "odds_utc": b.get("odds_fetched_utc") or b.get("written_utc")}
             m = {int(k): v for k, v in r["milestones"].items()}
             t = select(m, mode)
             if t is not None:
@@ -182,7 +184,8 @@ def _ist(utc: str) -> str:
 def _block(x: dict, title: str) -> list[str]:
     r = x["row"]
     sup, cau = reasons(r, x["threshold"] - 0.5, True)
-    lines = [f"**{title}{x['pick']}**: {x['p']:.0%} ({level(x['p'])}), fair odds {fair_odds(x['p']):.2f}  ",
+    tag = " *(early)*" if x.get("stage") == "early" else ""
+    lines = [f"**{title}{x['pick']}**{tag}: {x['p']:.0%} ({level(x['p'])}), fair odds {fair_odds(x['p']):.2f}  ",
              f"{x['game']}, tip {_ist(x['tip_utc'])} IST. Bookmakers' line {r['line']} "
              f"({r['market_p_over']:.0%} Over); model's predicted points {r['predicted_points']}.", ""]
     lines += [f"- Why: {s}" for s in sup[:5]] or ["- Why: mostly the bookmakers' line sits well above this mark"]
@@ -192,9 +195,11 @@ def _block(x: dict, title: str) -> list[str]:
 
 def render(date_us: str, boards: list[dict], per_mode: int = 5) -> str:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    n_early = sum(1 for b in boards if b.get("stage") == "early")
     out = [f"# Today's picks, US date {date_us}", "",
-           f"Updated {_ist(now)} IST from {len(boards)} game(s) with pick-time odds. Games are added as their odds "
-           "arrive, 60 to 90 minutes before each tip-off. Predictions to follow, not bets.", "",
+           f"Updated {_ist(now)} IST from {len(boards)} game(s): {len(boards) - n_early} final, {n_early} early. "
+           "Early picks use odds and injury news from the evening before; each game's picks are updated with "
+           "pick-time odds 60 to 90 minutes before its tip-off. Predictions to follow, not bets.", "",
            "**How to read the confidence:** every percentage starts from the bookmakers' line (the most accurate "
            "number we found) and uses the model only for the shape around it. Fair odds = 1 / chance, with no "
            "bookmaker margin; a bookmaker would pay less. Safer picks win more often and pay less: no mode beats "
@@ -202,7 +207,7 @@ def render(date_us: str, boards: list[dict], per_mode: int = 5) -> str:
     by = {m: candidates(boards, mode=m)[0] for m in MODES}
     leans = candidates(boards)[1]
     if not any(by.values()) and not leans:
-        return "\n".join(out + ["No games with pick-time odds yet today."]) + "\n"
+        return "\n".join(out + ["No games with odds yet today."]) + "\n"
     if by["safe"]:
         out += ["## Pick of the day", ""] + _block(by["safe"][0], "")
     for m, (lo, hi) in MODES.items():
@@ -222,9 +227,8 @@ def render(date_us: str, boards: list[dict], per_mode: int = 5) -> str:
 
 
 def write(date_us: str) -> Path | None:
-    d = DATA / "boards" / date_us
-    boards = sorted((json.loads(p.read_text(encoding="utf-8")) for p in d.glob("*.json")),
-                    key=lambda b: b["tip_utc"]) if d.exists() else []
+    from .board import boards_for
+    boards = boards_for(date_us)
     OUT.mkdir(parents=True, exist_ok=True)
     md = render(date_us, boards)
     path = OUT / f"{date_us}.md"

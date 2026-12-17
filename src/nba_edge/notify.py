@@ -1,8 +1,9 @@
 """Daily phone message with the top picks (owner decision, 17 Dec 2026), sent through a Telegram bot.
 
 Needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env (filled in by the owner). Without them it does nothing.
-One message per US game date, sent once every game of that date has its board (or has tipped off), so it
-holds the whole day. It sends only pick text (player, mark, chance, fair odds, game, time); no keys or
+One message per US game date, sent once every game of that date has a board (early or final) or has
+tipped off, or once the early tries for the date are used up. With early boards this is the evening before
+(IST); the picks are then updated in the app before each tip-off. It sends only pick text (player, mark, chance, fair odds, game, time); no keys or
 account data. The token sits in the request URL, so it is scrubbed from every error message and never logged.
 
 Usage: .venv/Scripts/python -m nba_edge.notify [DATE] [--test]
@@ -16,7 +17,7 @@ from datetime import datetime, timezone
 import requests
 
 from . import picks as P
-from .board import BOARDS, ist
+from .board import BOARDS, boards_for, ist
 from .config import ROOT, get_secret, load_config
 
 CFG = load_config()
@@ -42,7 +43,12 @@ def message(date_us: str, boards: list[dict]) -> str | None:
     by = {m: P.candidates(boards, mode=m)[0][:PER_MODE] for m in P.MODES}
     if not any(by.values()):
         return None
-    lines = [f"NBA Edge picks, US {date_us}", "Predictions to follow, not bets. Fair odds have no bookmaker margin."]
+    early = sum(1 for b in boards if b.get("stage") == "early")
+    lines = [f"NBA Edge picks, US {date_us}" + (" (early)" if early else ""),
+             "Predictions to follow, not bets. Fair odds have no bookmaker margin."]
+    if early:
+        lines.append(f"{early} of {len(boards)} games use odds from the evening before; the app updates them "
+                     "60-90 min before each tip-off.")
     for m, xs in by.items():
         lo, hi = P.MODES[m]
         lines += ["", f"{m.upper()} ({lo:.0%}{'+' if hi >= 1 else f'-{hi:.0%}'})"]
@@ -56,10 +62,15 @@ def message(date_us: str, boards: list[dict]) -> str | None:
 
 
 def due(con, date_us: str, now: str) -> bool:
-    """True once every game of the date has a board or has already tipped off."""
-    have = {p.stem for p in (BOARDS / date_us).glob("*.json")} if (BOARDS / date_us).exists() else set()
+    """True once every game of the date has a board or has tipped off, or the date's early tries are used up."""
+    from .logger import CFG as LCFG, EARLY_STATE
+    have = {b["game_id"] for b in boards_for(date_us)}
     games = con.execute("SELECT game_id, tip_utc FROM games WHERE game_date_us = ?", (date_us,)).fetchall()
-    return bool(games) and bool(have) and all(g["game_id"] in have or g["tip_utc"] <= now for g in games)
+    if not games or not have:
+        return False
+    state = json.loads(EARLY_STATE.read_text(encoding="utf-8")) if EARLY_STATE.exists() else {}
+    tries_done = len(state.get(date_us, [])) >= LCFG["early"]["max_tries_per_date"]
+    return tries_done or all(g["game_id"] in have or g["tip_utc"] <= now for g in games)
 
 
 def job_notify(con, now: datetime | None = None) -> str | None:
@@ -72,7 +83,7 @@ def job_notify(con, now: datetime | None = None) -> str | None:
     for d in sorted({p.name for p in BOARDS.iterdir() if p.is_dir()} if BOARDS.exists() else []):
         if d in sent or not due(con, d, now_s):
             continue
-        boards = [json.loads(p.read_text(encoding="utf-8")) for p in (BOARDS / d).glob("*.json")]
+        boards = boards_for(d)
         text = message(d, boards)
         if text is None:
             sent[d] = {"utc": now_s, "status": "no picks"}

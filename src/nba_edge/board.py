@@ -7,6 +7,11 @@ listed with the reason, so "every line with enough data appears" can be checked.
 
 Each game's board is written once, before tip-off, to data/boards/<US date>/<game_id>.json and never
 changed afterwards. data/boards/<US date>.md is rebuilt from those files. Times shown in IST.
+
+Early boards (FR-16 early picks, owner 17 Dec 2026): the evening before (IST), a game with 'early' odds gets
+data/boards/<US date>/early/<game_id>.json, rewritten if newer early odds arrive. It is a preview from older
+odds and injury news; the final board above replaces it once pick-time odds arrive. boards_for() returns the
+final board where there is one, else the early one, each marked with its "stage".
 The model is the v3 walk-forward model for the current season (the setup evaluated in Phase 3),
 trained once and cached in data/models/. Not a ledger; places no bets.
 """
@@ -115,13 +120,26 @@ def consensus_lines(rows) -> list[dict]:
     return out
 
 
-def latest_pick_rows(con, game_id: str, as_of: str | None = None) -> list:
+def latest_pick_rows(con, game_id: str, as_of: str | None = None, kind: str = "pick") -> list:
     return con.execute("""SELECT s.* FROM odds_snapshots s
                           JOIN (SELECT bookmaker, MAX(fetched_utc) f FROM odds_snapshots
-                                WHERE game_id = ? AND snapshot_type = 'pick' AND fetched_utc <= ? GROUP BY bookmaker) l
+                                WHERE game_id = ? AND snapshot_type = ? AND fetched_utc <= ? GROUP BY bookmaker) l
                             ON l.bookmaker = s.bookmaker AND l.f = s.fetched_utc
-                          WHERE s.game_id = ? AND s.snapshot_type = 'pick'""",
-                       (game_id, as_of or "9999", game_id)).fetchall()
+                          WHERE s.game_id = ? AND s.snapshot_type = ?""",
+                       (game_id, kind, as_of or "9999", game_id, kind)).fetchall()
+
+
+def boards_for(date_us: str) -> list[dict]:
+    """The boards to show for a US date: each game's final board, else its early board; sorted by tip-off."""
+    d = BOARDS / date_us
+    if not d.exists():
+        return []
+    final = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in d.glob("*.json")}
+    for b in final.values():
+        b.setdefault("stage", "final")
+    early = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (d / "early").glob("*.json")
+             if p.stem not in final} if (d / "early").exists() else {}
+    return sorted([*final.values(), *early.values()], key=lambda b: b["tip_utc"])
 
 
 # ---------------------------------------------------------------- board
@@ -236,9 +254,37 @@ def write_game_board(con, game, now: datetime, pg, tg, model, roster) -> dict | 
         return None
     rows = predict_game(dict(game), lines, pg, tg, model, roster, injury_context(con, game, pg, iso(now)))
     board = {"game_id": game["game_id"], "game_date_us": game["game_date_us"], "tip_utc": game["tip_utc"],
-             "matchup": f"{game['away']} @ {game['home']}", "written_utc": iso(now),
+             "matchup": f"{game['away']} @ {game['home']}", "written_utc": iso(now), "stage": "final",
              "model_version": f"{VERSION.split()[0]} ({CURRENT} walk-forward)", "rows": rows,
              "note": "FR-14 board: the model's own view. Not a bet and not a ledger entry."}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(board, indent=1), encoding="utf-8")
+    return board
+
+
+def write_early_board(con, game, now: datetime, pg, tg, model, roster) -> dict | None:
+    """Write (or refresh) the game's early board from its latest 'early' odds. None if not due."""
+    d = BOARDS / game["game_date_us"]
+    path = d / "early" / f"{game['game_id']}.json"
+    if (d / f"{game['game_id']}.json").exists() or game["tip_utc"] <= iso(now):
+        return None
+    last = con.execute("SELECT MAX(fetched_utc) FROM odds_snapshots WHERE game_id = ? AND snapshot_type = 'early'",
+                       (game["game_id"],)).fetchone()[0]
+    if last is None or (path.exists() and json.loads(path.read_text(encoding="utf-8")).get("odds_fetched_utc", "") >= last):
+        return None
+    lines = consensus_lines(latest_pick_rows(con, game["game_id"], iso(now), kind="early"))
+    if not lines:
+        return None
+    full = {r["player_id"]: r["full_name"] for r in con.execute("SELECT player_id, full_name FROM players")}
+    for ln in lines:                 # OddsPapi writes "Last, First": show the player's usual name
+        raw = ln["player_name"]
+        ln["player_name"] = full.get(ln["player_id"]) or (" ".join(reversed(raw.split(", ", 1))) if ", " in raw else raw)
+    rows = predict_game(dict(game), lines, pg, tg, model, roster, injury_context(con, game, pg, iso(now)))
+    board = {"game_id": game["game_id"], "game_date_us": game["game_date_us"], "tip_utc": game["tip_utc"],
+             "matchup": f"{game['away']} @ {game['home']}", "written_utc": iso(now), "stage": "early",
+             "odds_fetched_utc": last, "model_version": f"{VERSION.split()[0]} ({CURRENT} walk-forward)", "rows": rows,
+             "note": "FR-16 early board: odds and injury news from the evening before. Replaced by the final board "
+                     "when pick-time odds arrive. Not a bet and not a ledger entry."}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(board, indent=1), encoding="utf-8")
     return board
@@ -281,13 +327,24 @@ def job_board(con, now: datetime | None = None) -> list[dict]:
                                       AND s.snapshot_type = 'pick' AND s.fetched_utc >= ?) ORDER BY tip_utc""",
                                   (iso(now), iso(now - timedelta(minutes=MAX_AGE)))).fetchall()
            if not (BOARDS / g["game_date_us"] / f"{g['game_id']}.json").exists()]
-    if not due:
+    early = [g for g in con.execute("""SELECT * FROM games g WHERE tip_utc > ? AND EXISTS
+                                       (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id
+                                        AND s.snapshot_type = 'early') ORDER BY tip_utc""", (iso(now),)).fetchall()
+             if g["game_id"] not in {x["game_id"] for x in due}
+             and not (BOARDS / g["game_date_us"] / f"{g['game_id']}.json").exists()]
+    if not due and not early:
         log("board", "info", "no game due a board")
         return []
     pg, tg = load_history()
     model = load_model()
     roster = {r["player_id"]: r["team"] for r in con.execute("SELECT player_id, team FROM players")}
     written = []
+    for g in early:
+        b = write_early_board(con, g, now, pg, tg, model, roster)
+        if b is not None:
+            written.append(b)
+            log("board", "info", f"early board written: {sum(1 for r in b['rows'] if r.get('prediction'))} of "
+                                 f"{len(b['rows'])} lines predicted", g["game_id"])
     for g in due:
         b = write_game_board(con, g, now, pg, tg, model, roster)
         if b is None:
@@ -298,7 +355,7 @@ def job_board(con, now: datetime | None = None) -> list[dict]:
         log("board", "info" if not blank else "gap",
             f"board written: {n_ok} of {len(b['rows'])} lines predicted; {blank} with blank team features", g["game_id"])
     from .picks import write as write_picks
-    for d in {g["game_date_us"] for g in due}:
+    for d in {b["game_date_us"] for b in written}:
         (BOARDS / f"{d}.md").write_text(render(d), encoding="utf-8")
         write_picks(d)                                   # FR-16 daily picks, rebuilt as each game arrives
     return written

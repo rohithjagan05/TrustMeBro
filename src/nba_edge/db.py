@@ -58,8 +58,9 @@ CREATE TABLE IF NOT EXISTS injuries (
 CREATE TABLE IF NOT EXISTS odds_snapshots (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     source          TEXT NOT NULL CHECK (source IN ('odds_api', 'oddspapi')),
-    snapshot_type   TEXT NOT NULL CHECK (snapshot_type IN ('pick', 'closing', 'backfill')),
+    snapshot_type   TEXT NOT NULL CHECK (snapshot_type IN ('pick', 'closing', 'backfill', 'early')),
                                                    -- backfill: rebuilt after tip-off; never used for picks (FR-10)
+                                                   -- early: the evening before, for FR-16 early picks only; never a bet
     game_id         TEXT NOT NULL REFERENCES games(game_id),
     bookmaker       TEXT NOT NULL,
     market          TEXT NOT NULL,
@@ -96,9 +97,9 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
 
 
 def _migrate(con: sqlite3.Connection) -> None:
-    """17 Dec 2026: allow snapshot_type 'backfill' in databases created before it existed."""
+    """Allow snapshot types added later ('backfill' 17 Dec 2026, 'early' 18 Dec 2026) in older databases."""
     sql = con.execute("SELECT sql FROM sqlite_master WHERE name = 'odds_snapshots'").fetchone()[0]
-    if "'backfill'" in sql:
+    if "'early'" in sql:
         return
     con.execute("PRAGMA foreign_keys = OFF")
     con.executescript("ALTER TABLE odds_snapshots RENAME TO odds_snapshots_old;" + SCHEMA +

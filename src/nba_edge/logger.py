@@ -422,6 +422,7 @@ def job_closing(con, now: datetime | None = None) -> None:
             continue
         fixtures += r.json()
         save_raw("oddspapi", f"fixtures_finished_{tid}", r.json())
+    remember_teams(fixtures)
     markets = {str(m["marketId"]): m for m in api.cached("markets", {"sportId": oc["sport_id"]}, "markets", 7)
                if m.get("marketType") == "playertotals-points" and m.get("period") == "result"}
     players = api.cached("players", {"sportId": oc["sport_id"], "tournamentId": oc["nba_tournament_id"]},
@@ -489,6 +490,139 @@ def job_closing(con, now: datetime | None = None) -> None:
     if acct.status_code == 200:
         sub = acct.json()["subscriptions"][0]
         log("closing", "info", f"OddsPapi requests used this month: {sub['request_count']} of {sub['request_limit']}")
+
+
+# ---------------------------------------------------------------- early odds, the evening before (OddsPapi)
+
+TEAMS_CACHE = ROOT / CFG["paths"]["data_dir"] / "oddspapi_teams.json"
+EARLY_STATE = ROOT / CFG["paths"]["data_dir"] / "early_state.json"
+
+
+def remember_teams(fixtures: list[dict]) -> dict[str, str]:
+    """OddsPapi participant ID -> tricode, learned from any /fixtures response (team IDs do not change)."""
+    known = json.loads(TEAMS_CACHE.read_text(encoding="utf-8")) if TEAMS_CACHE.exists() else {}
+    for f in fixtures:
+        for i in ("1", "2"):
+            pid, name = f.get(f"participant{i}Id"), f.get(f"participant{i}Name")
+            if pid is not None and name and team_tricode(name):
+                known[str(pid)] = team_tricode(name)
+    TEAMS_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    TEAMS_CACHE.write_text(json.dumps(known, indent=1, sort_keys=True), encoding="utf-8")
+    return known
+
+
+def parse_bulk_points(fixture: dict, book: str, markets: dict) -> list[dict]:
+    """Player points lines in one fixture of an /odds-by-tournaments response where both sides are active."""
+    rows = []
+    for mid, mk in (fixture.get("bookmakerOdds", {}).get(book, {}).get("markets") or {}).items():
+        d = markets.get(str(mid))
+        if not d:
+            continue
+        side_of = {str(o["outcomeId"]): o["outcomeName"] for o in d["outcomes"]}
+        sides: dict[str, dict] = {}
+        for oid, o in (mk.get("outcomes") or {}).items():
+            side = side_of.get(str(oid))
+            for pid, p in (o.get("players") or {}).items():
+                if side in ("Over", "Under") and p.get("active") and p.get("price"):
+                    sides.setdefault(str(pid), {})[side] = p
+        for pid, s in sides.items():
+            if len(s) == 2 and s["Over"]["price"] > 1 and s["Under"]["price"] > 1:
+                rows.append({"bookmaker": book, "market_id": str(mid), "player": s["Over"].get("playerName") or
+                             f"oddspapi:{pid}", "line": float(d["handicap"]), "over": float(s["Over"]["price"]),
+                             "under": float(s["Under"]["price"]),
+                             "price_time": max(s["Over"]["changedAt"], s["Under"]["changedAt"])})
+    return rows
+
+
+def early_due(con, now: datetime, state: dict) -> dict[str, list]:
+    """US date -> games still lacking early odds, for dates whose first try time has come."""
+    ec = CFG["early"]
+    games = con.execute("""SELECT * FROM games g WHERE status = 1 AND tip_utc > ? AND tip_utc <= ?
+                           AND NOT EXISTS (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id
+                                           AND s.snapshot_type IN ('early', 'pick')) ORDER BY tip_utc""",
+                        (iso(now + timedelta(minutes=CFG["odds_api"]["pick_window_minutes"])),
+                         iso(now + timedelta(hours=30)))).fetchall()
+    out: dict[str, list] = {}
+    for g in games:
+        out.setdefault(g["game_date_us"], []).append(g)
+    due = {}
+    for d, gs in out.items():
+        first = min(parse_utc(g["tip_utc"]) for g in gs)
+        tries = state.get(d, [])
+        if now < first - timedelta(hours=ec["hours_before_first_tip"]) or len(tries) >= ec["max_tries_per_date"]:
+            continue
+        if tries and now < parse_utc(tries[-1]) + timedelta(hours=ec["retry_after_hours"]):
+            continue
+        due[d] = gs
+    return due
+
+
+def job_early_odds(con, now: datetime | None = None) -> None:
+    """FR-16 early picks: player points lines the evening before (IST), from OddsPapi's free live odds.
+
+    One /odds-by-tournaments request per bookmaker covers every NBA game with odds. Stored as snapshot_type
+    'early': used only for early FR-16 picks, never for a bet (ledger.lock_pick accepts only 'pick')."""
+    api = OddsPapi()
+    if not api.key:
+        log("early-odds", "error", "ODDSPAPI_KEY missing from .env; no early odds")
+        return
+    now = now or utc_now()
+    state = json.loads(EARLY_STATE.read_text(encoding="utf-8")) if EARLY_STATE.exists() else {}
+    due = early_due(con, now, state)
+    if not due:
+        log("early-odds", "info", "no game date due early odds")
+        return
+    oc, ec = CFG["oddspapi"], CFG["early"]
+    acct = api.call("account", {})
+    used = acct.json()["subscriptions"][0]["request_count"] if acct.status_code == 200 else None
+    books = oc["closing_bookmakers"]
+    if used is None or used + len(books) > ec["request_budget"]:
+        log("early-odds", "gap", f"OddsPapi requests used {used}; early budget {ec['request_budget']}: "
+                                 "no early odds (NFR-04)")
+        return
+    for d in due:
+        state.setdefault(d, []).append(iso(now))
+    EARLY_STATE.write_text(json.dumps(state, indent=1), encoding="utf-8")
+    markets = {str(m["marketId"]): m for m in api.cached("markets", {"sportId": oc["sport_id"]}, "markets", 7)
+               if m.get("marketType") == "playertotals-points" and m.get("period") == "result"}
+    teams = remember_teams([])
+    want = [g for gs in due.values() for g in gs]
+    m = matcher(con)
+    stored: Counter = Counter()
+    for book in books:
+        r = api.call("odds-by-tournaments", {"bookmaker": book, "tournamentIds": oc["nba_tournament_id"]})
+        if r.status_code != 200:
+            log("early-odds", "gap", f"odds-by-tournaments HTTP {r.status_code} ({book})")
+            continue
+        body = r.json()
+        path = save_raw("oddspapi", f"early_{book}", body, {"bookmaker": book}, compress=True)
+        digest, fetched = sha256(path), iso(utc_now())
+        if any(str(f.get(k)) not in teams for f in body for k in ("participant1Id", "participant2Id")):
+            fr = api.call("fixtures", {"tournamentId": oc["nba_tournament_id"], "from": now.date().isoformat(),
+                                       "to": (now + timedelta(days=2)).date().isoformat()})
+            if fr.status_code == 200:
+                teams = remember_teams(fr.json())
+        for g in want:
+            fx = next((f for f in body if {teams.get(str(f.get("participant1Id"))),
+                                           teams.get(str(f.get("participant2Id")))} == {g["home"], g["away"]}
+                       and abs(parse_utc(f["startTime"]) - parse_utc(g["tip_utc"])) < timedelta(hours=3)), None)
+            if fx is None:
+                continue
+            for x in parse_bulk_points(fx, book, markets):
+                pid, _ = m.match(x["player"], (g["home"], g["away"]))
+                con.execute("""INSERT OR IGNORE INTO odds_snapshots (source, snapshot_type, game_id, bookmaker,
+                               market, player_name_raw, player_id, line, over_price, under_price, price_time_utc,
+                               fetched_utc, raw_path, raw_sha256)
+                               VALUES ('oddspapi', 'early', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (g["game_id"], book, f"playertotals-points:{x['market_id']}", x["player"], pid,
+                             x["line"], x["over"], x["under"], iso(parse_utc(x["price_time"])), fetched,
+                             rel(path), digest))
+                stored[g["game_id"]] += 1
+        con.commit()
+    for g in want:
+        log("early-odds", "info" if stored[g["game_id"]] else "gap",
+            f"{stored[g['game_id']]} early lines" if stored[g["game_id"]] else "no early lines offered yet",
+            g["game_id"])
 
 
 # ---------------------------------------------------------------- re-match names
@@ -603,10 +737,10 @@ JOBS = {"schedule": job_schedule, "injuries": job_injuries, "pick-odds": job_pic
         "rematch": job_rematch, "decide": job_decide, "settle-picks": job_settle_picks, "report": job_report,
         "history": job_history, "board": job_board,
         "model-only": job_model_only, "backup": job_backup,
-        "notify": job_notify}
-# pick: run often before tip-off (free calls plus 1 Odds API credit per game).
+        "notify": job_notify, "early-odds": job_early_odds}
+# pick: run often before tip-off (free calls plus 1 Odds API credit per game; early-odds: 3 OddsPapi requests a try).
 # settle: run once a day (closing spends 1 OddsPapi request per run).
-GROUPS = {"pick": ["injuries", "pick-odds", "decide", "board", "model-only", "report", "notify"],
+GROUPS = {"pick": ["injuries", "early-odds", "pick-odds", "decide", "board", "model-only", "report", "notify"],
           "settle": ["schedule", "results", "settle-picks", "closing", "injuries-backfill", "rematch", "history",
                      "report", "backup"],
           "run": list(JOBS)}

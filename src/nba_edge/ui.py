@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import picks as P
-from .board import ist
+from .board import boards_for, ist
 from .config import ROOT, load_config
 
 CFG = load_config()
@@ -37,13 +37,6 @@ def db() -> sqlite3.Connection:
 
 def now_utc() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def boards_for(date: str) -> list[dict]:
-    d = BOARDS / date
-    if not d.exists():
-        return []
-    return sorted((json.loads(p.read_text(encoding="utf-8")) for p in d.glob("*.json")), key=lambda b: b["tip_utc"])
 
 
 def box(con, game_id: str) -> dict[int, sqlite3.Row] | None:
@@ -75,6 +68,7 @@ def pick_json(x: dict, rank: int | None, con, cache) -> dict:
             "line": r["line"], "market_over": r["market_p_over"], "predicted": r.get("predicted_points"),
             "last10": (r.get("context") or {}).get("last10", []), "milestones": r.get("milestones"),
             "why": why[:5], "watch": watch[:3], "rank": rank, "top": rank is not None,
+            "stage": x.get("stage", "final"), "odds_ist": ist(x["odds_utc"]) if x.get("odds_utc") else None,
             "result": result(con, cache, x["game_id"], r["player_id"], lambda pts: pts >= t)}
 
 
@@ -89,7 +83,7 @@ def lean_json(x: dict, con, cache) -> dict:
 def api_day(date: str) -> dict:
     con, cache = db(), {}
     bs = boards_for(date)
-    have = {b["game_id"] for b in bs}
+    have = {b["game_id"]: b.get("stage", "final") for b in bs}
     with_ms = {b["game_id"] for b in bs if any(r.get("milestones") for r in b["rows"])}
     games = []
     now = now_utc()
@@ -98,7 +92,7 @@ def api_day(date: str) -> dict:
         state = "final" if g["status"] == 3 or box(con, g["game_id"]) else ("live" if g["tip_utc"] <= now else "upcoming")
         games.append({"game_id": g["game_id"], "matchup": f"{g['away']} @ {g['home']}", "tip_utc": g["tip_utc"],
                       "tip_ist": ist(g["tip_utc"]), "state": state, "board": g["game_id"] in have,
-                      "has_picks": g["game_id"] in with_ms,
+                      "has_picks": g["game_id"] in with_ms, "stage": have.get(g["game_id"]),
                       "picks_from_ist": ist(due.strftime("%Y-%m-%dT%H:%M:%SZ"))})
     pk, top_of = [], {}
     for mode in P.MODES:
@@ -112,7 +106,8 @@ def api_day(date: str) -> dict:
     return {"date": date, "updated_ist": ist(now), "games": games, "picks": pk, "top_of": top_of,
             "pick_of_day": top_of.get("safe"), "leans": [lean_json(x, con, cache) for x in leans[:12]],
             "modes": mode_info(),
-            "settings": {"top_n": P.TOP_N, "per_game": P.PER_GAME}}
+            "settings": {"top_n": P.TOP_N, "per_game": P.PER_GAME},
+            "early_from_hours": CFG["early"]["hours_before_first_tip"]}
 
 
 def mode_info() -> dict:
@@ -139,7 +134,8 @@ def api_board(date: str, game_id: str) -> dict:
                      "milestones": r.get("milestones"), "status": (r.get("context") or {}).get("own_status"),
                      "points": res.get("points"), "state": res["state"]})
     return {"game_id": game_id, "matchup": b["matchup"], "tip_ist": ist(b["tip_utc"]),
-            "written_ist": ist(b["written_utc"]), "rows": rows}
+            "written_ist": ist(b["written_utc"]), "stage": b.get("stage", "final"),
+            "odds_ist": ist(b.get("odds_fetched_utc") or b["written_utc"]), "rows": rows}
 
 
 def api_record() -> dict:
