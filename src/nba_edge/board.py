@@ -125,9 +125,49 @@ def latest_pick_rows(con, game_id: str) -> list:
 
 # ---------------------------------------------------------------- board
 
+def league_averages(tg: pd.DataFrame, before: str, days: int = 30) -> tuple[float | None, float | None]:
+    """League defensive rating and pace over the last `days` days before a date (for FR-16 reasons)."""
+    t = tg[(tg["game_date"] < before) & (pd.to_datetime(tg["game_date"]) >= pd.Timestamp(before) - pd.Timedelta(days=days))]
+    t = t.dropna(subset=["poss", "opp_poss", "pts_allowed"]) if len(t) else t
+    if not len(t):
+        return None, None
+    return float((100 * t["pts_allowed"] / t["opp_poss"]).mean()), float(t["poss"].mean())
+
+
+def injury_context(con, game, pg: pd.DataFrame) -> tuple[dict[int, str], dict[str, list[str]]]:
+    """Latest injury report for the game's date: each player's status, and the regular rotation players
+    (20+ minutes a game this season, played in one of the team's last 5 games) listed Out or Doubtful."""
+    t = con.execute("SELECT MAX(report_time_utc) FROM injuries WHERE game_date_us = ?",
+                    (game["game_date_us"],)).fetchone()[0]
+    if t is None:
+        return {}, {}
+    rows = con.execute("SELECT player_id, team, status FROM injuries WHERE report_time_utc = ? AND game_date_us = ?",
+                       (t, game["game_date_us"])).fetchall()
+    status = {r["player_id"]: r["status"] for r in rows if r["player_id"] is not None}
+    cur = pg[(pg["season"] == CURRENT) & (pg["minutes"] > 0)]
+    out: dict[str, list[str]] = {}
+    for team in (game["home"], game["away"]):
+        tp = cur[cur["team"] == team]
+        recent = set(tp[tp["game_id"].isin(tp.drop_duplicates("game_id").sort_values("game_date")["game_id"].tail(5))]
+                     ["player_id"])
+        avg = tp.groupby("player_id").agg(m=("minutes", "mean"), name=("player_name", "last"))
+        for r in rows:
+            pid = r["player_id"]
+            if r["team"] == team and r["status"] in ("Out", "Doubtful") and pid in avg.index \
+                    and avg.at[pid, "m"] >= 20 and pid in recent:
+                out.setdefault(team, []).append(f"{avg.at[pid, 'name']} ({avg.at[pid, 'm']:.0f} min a game)")
+    return status, out
+
+
 def predict_game(game: dict, lines: list[dict], pg: pd.DataFrame, tg: pd.DataFrame, model: PointsModel,
-                 roster: dict[int, str]) -> list[dict]:
+                 roster: dict[int, str], injuries: tuple[dict, dict] | None = None) -> list[dict]:
     """One board row per player line; rows without a prediction carry a reason."""
+    from .picks import milestones
+
+    status, key_out = injuries or ({}, {})
+    lg_drtg, lg_pace = league_averages(tg, game["game_date_us"])
+    played = pg[(pg["minutes"] > 0) & (pg["game_date"] < game["game_date_us"])].sort_values("game_date")
+    last10 = played.groupby("player_id")["points"].apply(lambda s: [int(v) for v in s.tail(10)])
     last_team = pg.sort_values("game_date").groupby("player_id")["team"].last()
     rows, players = [], []
     for ln in lines:
@@ -162,7 +202,20 @@ def predict_game(game: dict, lines: list[dict], pg: pd.DataFrame, tg: pd.DataFra
                         "p_under": round(1 - p, 4), "lean": "Over" if p > 0.5 else "Under",
                         "recent_avg_l10": round(float(x["pts_l10"].iloc[0]), 1),
                         "gap_vs_market": round(p - row["market_p_over"], 4),
-                        "blank_team_features": blank, "prediction": True})
+                        "blank_team_features": blank, "prediction": True,
+                        # FR-16: chances anchored to the market line, and the facts behind the reasons.
+                        "milestones": milestones(pmf[0], row["line"], row["market_p_over"])})
+            v = lambda c: None if pd.isna(x[c].iloc[0]) else round(float(x[c].iloc[0]), 2)
+            pace = None if v("team_pace_l10") is None or v("opp_pace_l10") is None \
+                else round((v("team_pace_l10") + v("opp_pace_l10")) / 2, 1)
+            pid = int(row["player_id"])
+            row["context"] = {"last10": last10.get(pid, []), "pts_l10": v("pts_l10"), "pts_season": v("pts_season"),
+                              "min_l5": v("min_l5"), "min_season": v("min_season"), "opp_drtg": v("opp_drtg_l10"),
+                              "league_drtg": None if lg_drtg is None else round(lg_drtg, 1), "game_pace": pace,
+                              "league_pace": None if lg_pace is None else round(lg_pace, 1),
+                              "team_rest": v("team_rest"), "strength_gap": v("strength_gap"),
+                              "own_status": status.get(pid, "not listed"),
+                              "teammates_out": key_out.get(row["team"], [])}
     return rows
 
 
@@ -180,7 +233,7 @@ def write_game_board(con, game, now: datetime, pg, tg, model, roster) -> dict | 
     lines = consensus_lines(latest_pick_rows(con, game["game_id"]))
     if not lines:
         return None
-    rows = predict_game(dict(game), lines, pg, tg, model, roster)
+    rows = predict_game(dict(game), lines, pg, tg, model, roster, injury_context(con, game, pg))
     board = {"game_id": game["game_id"], "game_date_us": game["game_date_us"], "tip_utc": game["tip_utc"],
              "matchup": f"{game['away']} @ {game['home']}", "written_utc": iso(now),
              "model_version": f"{VERSION.split()[0]} ({CURRENT} walk-forward)", "rows": rows,
@@ -243,6 +296,8 @@ def job_board(con, now: datetime | None = None) -> list[dict]:
         blank = sum(1 for r in b["rows"] if r.get("blank_team_features"))
         log("board", "info" if not blank else "gap",
             f"board written: {n_ok} of {len(b['rows'])} lines predicted; {blank} with blank team features", g["game_id"])
+    from .picks import write as write_picks
     for d in {g["game_date_us"] for g in due}:
         (BOARDS / f"{d}.md").write_text(render(d), encoding="utf-8")
+        write_picks(d)                                   # FR-16 daily picks, rebuilt as each game arrives
     return written

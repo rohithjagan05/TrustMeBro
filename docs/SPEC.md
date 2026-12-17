@@ -194,10 +194,13 @@ The board gives a prediction for every player with a line, even when the main po
 | --- | --- | --- |
 | FR-14 | Show each player’s predicted stat, over/under chance and lean, from the model alone | Every line with enough data appears |
 | FR-15 | Keep a separate model-only ledger: the 5 biggest model-to-market gaps each day, flat ₹10, own ₹500 bankroll | Never mixed with the main ledger |
+| FR-16 | Each day, recommend picks with a confidence level and a short reason: the most likely points milestones (the model's distribution anchored to the bookmakers' line), the leans on the bookmakers' own lines, and one pick of the day | Stated confidence matches how often such picks came true on past games, and every pick shows its reasons |
 
 **Trends to test as model inputs:** recent minutes and form, opponent defence, pace, home or away, rest and back-to-backs, absent teammates and blowout risk. An input stays only if it improves predictions on later, unseen games.
 
 Build FR-14 with the Phase 3 model and FR-15 straight after it.
+
+**FR-16 probabilities:** the bookmakers' line is the most accurate single number found (Phase 3 market comparison), so every FR-16 confidence starts from it: the model's points distribution is shifted until its chance of going over the line equals the market's fair chance, and milestone chances (10+, 15+, 20+ points ...) are read from the shifted distribution. Leans on the bookmakers' lines use the market's fair chance and are labelled as near coin flips. FR-16 picks are predictions to follow, not bets, and never enter a ledger.
 
 **FR-15 timing:** games tip off at different times, so FR-15 picks are taken game by game. When a game's pick-time odds arrive, its biggest model-to-market gaps are taken, at most 2 per game, until the day's 5 bets are used. Earlier games therefore have priority; the report says so. FR-15 picks and ledger use their own tables.
 
@@ -219,3 +222,4 @@ Build FR-14 with the Phase 3 model and FR-15 straight after it.
 | 17 Dec 2026 | Added FR-14, FR-15 and trend inputs; more stat types in Phase 3 | More daily predictions |
 | 17 Dec 2026 | Free data only; FR-15 picks taken game by game (earlier games first), own tables; open decisions updated | Owner chose free only and asked for the recommended FR-15 option. Taking all 5 at once would need about 450 of 500 monthly credits and stale odds for later games (NFR-03) |
 | 17 Dec 2026 | FR-15: at most 2 bets per game (was: no per-game limit) | On the first live day (US 16 Dec) the earliest game took all 5 bets, so one game decided the day and the bets were correlated. Owner approved 17 Dec 2026; applies from US 17 Dec games |
+| 17 Dec 2026 | Added FR-16 daily recommended picks with confidence and reasons | Owner asked for daily picks with a confidence level, a most likely pick and an explanation. The market comparison showed the model alone is less accurate than the market, so confidences are anchored to the market line; on 2026-27 lines, anchored milestone chances matched outcomes (85% said, 84% happened) |

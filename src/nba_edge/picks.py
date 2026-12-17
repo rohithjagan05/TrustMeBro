@@ -1,0 +1,250 @@
+"""FR-16 daily recommended picks: confidence levels and reasons (spec change of 17 Dec 2026).
+
+Probabilities start from the bookmakers' line, the most accurate number found in Phase 3: the model's
+points distribution is shifted until its chance of going over the line equals the market's fair chance,
+then milestone chances (10+, 15+, ... points) are read from the shifted distribution.
+
+Writes data/picks/<US date>.md (and data/picks/latest.md) from the frozen FR-14 boards. Predictions to
+follow, not bets: nothing here enters a ledger.
+
+Usage: .venv/Scripts/python -m nba_edge.picks [DATE] | check
+"""
+from __future__ import annotations
+
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+from .config import ROOT, load_config
+
+CFG = load_config()
+DATA = ROOT / CFG["paths"]["data_dir"]
+OUT = DATA / "picks"
+THRESHOLDS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50]
+MIN_PICK_CONF = 0.75          # a milestone is offered only from this chance up
+MIN_MILESTONE = 10            # "5+ points" is too trivial to recommend
+PER_GAME = 2
+TOP_N = 10
+MIN_BOOKS = 2
+
+
+# ---------------------------------------------------------------- probabilities
+
+def _cdf_at(cdf: np.ndarray, x):
+    """Continuous CDF of points at x (linear between whole points)."""
+    x = np.clip(np.asarray(x, float), 0, len(cdf) - 1)
+    lo = np.floor(x).astype(int)
+    hi = np.minimum(lo + 1, len(cdf) - 1)
+    w = x - lo
+    return cdf[lo] * (1 - w) + cdf[hi] * w
+
+
+def anchor_shift(cdf: np.ndarray, line: float, p_market_over: float) -> float:
+    """Shift s (points) so that P(points > line) under the shifted distribution equals the market's chance."""
+    ss = np.linspace(-20, 20, 801)
+    over = 1 - _cdf_at(cdf, line - ss)                    # increasing in s
+    return float(np.interp(p_market_over, over, ss))
+
+
+def milestones(pmf: np.ndarray, line: float, p_market_over: float) -> dict[int, float]:
+    """P(points >= T) for each threshold, anchored to the market at the line."""
+    cdf = np.cumsum(pmf)
+    s = anchor_shift(cdf, line, p_market_over)
+    return {t: round(float(1 - _cdf_at(cdf, t - 0.5 - s)), 4) for t in THRESHOLDS}
+
+
+def level(p: float) -> str:
+    if p >= 0.90:
+        return "very high"
+    if p >= 0.82:
+        return "high"
+    if p >= MIN_PICK_CONF:
+        return "good"
+    return "low"
+
+
+def lean_level(p: float) -> str:
+    return "slight lean" if p >= 0.53 else "coin flip"
+
+
+# ---------------------------------------------------------------- reasons
+
+def reasons(r: dict, threshold: float, over: bool = True) -> tuple[list[str], list[str]]:
+    """(supporting, caution) facts for 'scores more than threshold' (or under it if over=False)."""
+    c = r.get("context") or {}
+    sup, cau = [], []
+    add = lambda good, text: (sup if good else cau).append(text)
+    last = c.get("last10") or []
+    if last:
+        hits = sum(1 for x in last if x > threshold)
+        n = len(last)
+        add((hits / n >= 0.5) == over, f"Went over {threshold:g} in {hits} of his last {n} games "
+                                       f"(last {n}: {', '.join(str(x) for x in last[::-1][:5])} ...)")
+    if c.get("pts_l10") is not None:
+        add((c["pts_l10"] > threshold) == over, f"Averaging {c['pts_l10']:.1f} points over his last 10, "
+                                                 f"{c['pts_season']:.1f} this season" if c.get("pts_season") else
+            f"Averaging {c['pts_l10']:.1f} points over his last 10")
+    if c.get("min_l5") is not None and c.get("min_season"):
+        d = c["min_l5"] - c["min_season"]
+        if abs(d) >= 3:
+            add((d > 0) == over, f"Minutes {'up' if d > 0 else 'down'}: {c['min_l5']:.0f} a game over his last 5 "
+                                 f"vs {c['min_season']:.0f} this season")
+    if c.get("opp_drtg") and c.get("league_drtg"):
+        d = c["opp_drtg"] - c["league_drtg"]
+        if abs(d) >= 2.5:
+            add((d > 0) == over, f"Opponent defence {'weak' if d > 0 else 'strong'} lately: allowing "
+                                 f"{c['opp_drtg']:.0f} per 100 possessions (league {c['league_drtg']:.0f})")
+    if c.get("game_pace") and c.get("league_pace"):
+        d = c["game_pace"] - c["league_pace"]
+        if abs(d) >= 2:
+            add((d > 0) == over, f"{'Fast' if d > 0 else 'Slow'}-paced matchup ({c['game_pace']:.0f} possessions "
+                                 f"vs league {c['league_pace']:.0f})")
+    if c.get("team_rest") == 1:
+        add(not over, "Second night of a back-to-back")
+    if c.get("strength_gap") is not None and abs(c["strength_gap"]) >= 10:
+        add(not over, "Lopsided matchup on recent form: starters may sit late if it becomes a blowout")
+    out = c.get("teammates_out") or []
+    if out:
+        add(over, "Teammates out tonight: " + ", ".join(out) + " (more shots to go around)")
+    if c.get("own_status") in ("Questionable", "Doubtful", "Probable"):
+        cau.append(f"He is listed {c['own_status']} on the latest injury report")
+    return sup, cau
+
+
+# ---------------------------------------------------------------- digest
+
+def candidates(boards: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(milestone picks, line leans), each sorted most likely first."""
+    ms, leans = [], []
+    for b in boards:
+        for r in b["rows"]:
+            if not r.get("prediction") or r.get("books", 0) < MIN_BOOKS or not r.get("milestones"):
+                continue
+            c = r.get("context") or {}
+            if c.get("own_status") in ("Out", "Doubtful"):
+                continue
+            base = {"game": b["matchup"], "tip_utc": b["tip_utc"], "game_id": b["game_id"], "row": r}
+            m = {int(k): v for k, v in r["milestones"].items()}
+            ok = [t for t in THRESHOLDS if t >= MIN_MILESTONE and m[t] >= MIN_PICK_CONF]
+            if ok:
+                t = max(ok)                               # the highest milestone he is likely to reach
+                ms.append({**base, "pick": f"{r['player_name']} {t}+ points", "threshold": t, "p": m[t]})
+            p = r["market_p_over"]
+            side = "Over" if p >= 0.5 else "Under"
+            leans.append({**base, "pick": f"{r['player_name']} {side} {r['line']}", "side": side,
+                          "p": max(p, 1 - p), "model_agrees": (r["p_over"] >= 0.5) == (side == "Over")})
+    cap = lambda xs: _per_game(sorted(xs, key=lambda x: (-x["p"], -x.get("threshold", 0))))
+    return cap(ms), sorted(leans, key=lambda x: -x["p"])
+
+
+def _per_game(xs: list[dict]) -> list[dict]:
+    n, out = {}, []
+    for x in xs:
+        if n.get(x["game_id"], 0) < PER_GAME:
+            n[x["game_id"]] = n.get(x["game_id"], 0) + 1
+            out.append(x)
+    return out
+
+
+def _ist(utc: str) -> str:
+    from .board import ist
+    return ist(utc)
+
+
+def _block(x: dict, title: str) -> list[str]:
+    r = x["row"]
+    over_t = x["threshold"] - 0.5
+    sup, cau = reasons(r, over_t, True)
+    lines = [f"**{title}{x['pick']}**: {x['p']:.0%} ({level(x['p'])})  ",
+             f"{x['game']}, tip {_ist(x['tip_utc'])} IST. Bookmakers' line {r['line']} "
+             f"({r['market_p_over']:.0%} Over); model's predicted points {r['predicted_points']}.", ""]
+    lines += [f"- Why: {s}" for s in sup[:5]] or ["- Why: mostly the bookmakers' line sits well above this mark"]
+    lines += [f"- Watch out: {s}" for s in cau[:3]]
+    return lines + [""]
+
+
+def render(date_us: str, boards: list[dict]) -> str:
+    ms, leans = candidates(boards)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = [f"# Today's picks, US date {date_us}", "",
+           f"Updated {_ist(now)} IST from {len(boards)} game(s) with pick-time odds. Games are added as their odds "
+           "arrive, 60 to 90 minutes before each tip-off. Predictions to follow, not bets.", "",
+           "**How to read the confidence:** every percentage starts from the bookmakers' line (the most accurate "
+           "number we found) and uses the model only for the shape around it. On this season's games, picks stated "
+           "at 75% came true 75% of the time, 85% → 84%, 93% → 91%.", ""]
+    if not ms and not leans:
+        return "\n".join(out + ["No games with pick-time odds yet today."]) + "\n"
+    if ms:
+        out += ["## Pick of the day", ""] + _block(ms[0], "")
+        out += ["## Most likely picks", "",
+                f"The highest points mark each player is likely to reach (at least {MIN_PICK_CONF:.0%}), "
+                f"at most {PER_GAME} per game.", ""]
+        for i, x in enumerate(ms[1:TOP_N], 2):
+            out += _block(x, f"{i}. ")
+    out += ["## Leans on the bookmakers' lines", "",
+            "The bookmakers set these lines as near coin flips, so no lean here is better than about 55%. "
+            "Model agreement is shown for interest only: on past games it did not make picks more accurate.", "",
+            "| Pick | Chance | Level | Model agrees | Game | Tip (IST) |", "| --- | --- | --- | --- | --- | --- |"]
+    for x in leans[:8]:
+        out.append(f"| {x['pick']} | {x['p']:.0%} | {lean_level(x['p'])} | {'yes' if x['model_agrees'] else 'no'} "
+                   f"| {x['game']} | {_ist(x['tip_utc'])} |")
+    return "\n".join(out) + "\n"
+
+
+def write(date_us: str) -> Path | None:
+    d = DATA / "boards" / date_us
+    boards = sorted((json.loads(p.read_text(encoding="utf-8")) for p in d.glob("*.json")),
+                    key=lambda b: b["tip_utc"]) if d.exists() else []
+    OUT.mkdir(parents=True, exist_ok=True)
+    md = render(date_us, boards)
+    path = OUT / f"{date_us}.md"
+    path.write_text(md, encoding="utf-8")
+    (OUT / "latest.md").write_text(md, encoding="utf-8")
+    return path
+
+
+# ---------------------------------------------------------------- calibration check (FR-16 passes-when)
+
+def check() -> dict:
+    """Anchored milestone chances vs outcomes on the 2026-27 pick-time lines of the past-games comparison."""
+    import pandas as pd
+
+    from . import evaluate as E
+    from .board import load_model
+
+    lines = pd.read_csv(DATA / "backtest" / "lines.csv.gz", dtype={"game_id": str})
+    L = lines[(lines["when"] == "pick") & (lines["season"] == "2026-27")]
+    X = E.load()
+    X["player_id"] = X["player_id"].astype(int)
+    J = L.merge(X[X["season"] == "2026-27"], on=["game_id", "player_id"], suffixes=("", "_x"))
+    pmf = load_model("2026-27").pmf(J)
+    rows = []
+    for i in range(len(J)):
+        m = milestones(pmf[i], J["line"].iat[i], J["p_mkt"].iat[i])
+        for t, p in m.items():
+            rows.append((t, p, int(J["points"].iat[i] >= t)))
+    r = pd.DataFrame(rows, columns=["t", "p", "y"])
+    r = r[(r["p"] > 0.01) & (r["p"] < 0.995)]
+    b = pd.cut(r["p"], [0, .25, .5, .6, .7, .75, .8, .85, .9, .95, 1])
+    tab = r.groupby(b, observed=True).agg(n=("y", "size"), stated=("p", "mean"), actual=("y", "mean"))
+    picks = r[(r["p"] >= MIN_PICK_CONF) & (r["t"] >= MIN_MILESTONE)]
+    res = {"lines": len(J), "milestone_outcomes": len(r),
+           "table": [{"bin": str(k), "n": int(v.n), "stated": round(v.stated, 4), "actual": round(v.actual, 4)}
+                     for k, v in tab.iterrows()],
+           "offered_picks": {"n": len(picks), "stated": round(float(picks["p"].mean()), 4),
+                             "actual": round(float(picks["y"].mean()), 4)}}
+    print(json.dumps(res, indent=1))
+    return res
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "check":
+        res = check()
+        (ROOT / "docs" / "evidence" / "fr16_confidence_check.json").write_text(json.dumps(res, indent=1),
+                                                                                encoding="utf-8")
+    else:
+        from .board import utc_now
+        print(write(sys.argv[1] if len(sys.argv) > 1 else utc_now().strftime("%Y-%m-%d")))
