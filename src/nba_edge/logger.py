@@ -576,6 +576,18 @@ def job_history(con) -> None:
     log("history", "info", f"history refreshed: {len(pg)} player-game rows, last game date {pg['game_date'].max()}")
 
 
+def job_notify(con, now: datetime | None = None) -> None:
+    from .notify import job_notify as run
+    run(con, now)
+
+
+def job_backup(con) -> None:
+    """Daily local backup of data/ (owner decision, 17 Dec 2026)."""
+    from .backup import run
+    out = run()
+    log("backup", "info", f"backup written: {out} ({out.stat().st_size // 1_000_000} MB)")
+
+
 def job_board(con, now: datetime | None = None) -> None:
     from .board import job_board as run
     run(con, now)
@@ -590,12 +602,13 @@ JOBS = {"schedule": job_schedule, "injuries": job_injuries, "pick-odds": job_pic
         "results": job_results, "closing": job_closing, "injuries-backfill": job_injuries_backfill,
         "rematch": job_rematch, "decide": job_decide, "settle-picks": job_settle_picks, "report": job_report,
         "history": job_history, "board": job_board,
-        "model-only": job_model_only}
+        "model-only": job_model_only, "backup": job_backup,
+        "notify": job_notify}
 # pick: run often before tip-off (free calls plus 1 Odds API credit per game).
 # settle: run once a day (closing spends 1 OddsPapi request per run).
-GROUPS = {"pick": ["injuries", "pick-odds", "decide", "board", "model-only", "report"],
+GROUPS = {"pick": ["injuries", "pick-odds", "decide", "board", "model-only", "report", "notify"],
           "settle": ["schedule", "results", "settle-picks", "closing", "injuries-backfill", "rematch", "history",
-                     "report"],
+                     "report", "backup"],
           "run": list(JOBS)}
 
 
