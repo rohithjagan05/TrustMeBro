@@ -2,66 +2,116 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
 <title>NBA Edge</title>
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/big-shoulders-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23e8743b'/><path d='M2 16h28M16 2v28M6 6c6 6 6 14 0 20M26 6c-6 6-6 14 0 20' stroke='%23222' stroke-width='1.6' fill='none'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230C0B0A'/><circle cx='16' cy='16' r='10' fill='%23FF7A2F'/><path d='M6 16h20M16 6v20M9 9c4.5 4 4.5 10 0 14M23 9c-4.5 4-4.5 10 0 14' stroke='%230C0B0A' stroke-width='1.6' fill='none'/></svg>">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+
 <header class="top">
   <div class="top-inner">
-    <div class="brand" aria-label="NBA Edge">
+    <a class="brand" href="#today" aria-label="NBA Edge, today's picks">
       <span class="logo" aria-hidden="true"></span>
-      <span class="brand-name">NBA Edge</span>
+      <span class="brand-name">NBA&nbsp;Edge</span>
       <span class="brand-sub">Player points picks</span>
-    </div>
+    </a>
     <nav class="tabs" role="tablist" aria-label="Sections">
       <button role="tab" data-tab="today" aria-selected="true">Today</button>
       <button role="tab" data-tab="games" aria-selected="false">Games</button>
       <button role="tab" data-tab="record" aria-selected="false">Track record</button>
       <button role="tab" data-tab="ledgers" aria-selected="false">Ledgers</button>
+      <span class="tab-ink" aria-hidden="true"></span>
     </nav>
     <div class="top-actions">
-      <button class="icon-btn" id="help-btn" aria-label="How the numbers work" title="How the numbers work">?</button>
-      <button class="icon-btn" id="theme-btn" aria-label="Switch light or dark theme" title="Theme">◐</button>
+      <button class="kbar-btn" id="kbar-btn" aria-label="Search and commands (Ctrl+K)" title="Search and commands">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+        <span class="kbar-label">Search</span><kbd>Ctrl K</kbd>
+      </button>
+      <button class="icon-btn" id="help-btn" aria-label="How the numbers work" title="How the numbers work">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M7.9 7.6a2.2 2.2 0 1 1 3 2.1c-.6.3-.9.7-.9 1.4M10 13.9v.1"/></svg>
+      </button>
+      <button class="icon-btn" id="theme-btn" aria-label="Switch light or dark theme" title="Theme">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5a7.5 7.5 0 0 0 0 15z" class="fill"/></svg>
+      </button>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
   <div class="datebar" id="datebar" hidden>
-    <button class="icon-btn" id="prev-day" aria-label="Previous game day">‹</button>
-    <div class="date-label">
-      <span class="date-main" id="date-main"></span>
-      <span class="date-sub" id="date-sub"></span>
+    <div class="date-nav">
+      <button class="icon-btn" id="prev-day" aria-label="Previous game day">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
+      <div class="date-label">
+        <span class="date-main" id="date-main"></span>
+        <span class="date-sub" id="date-sub"></span>
+      </div>
+      <button class="icon-btn" id="next-day" aria-label="Next game day">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
+      <button class="chip ghost" id="today-btn">Back to today</button>
     </div>
-    <button class="icon-btn" id="next-day" aria-label="Next game day">›</button>
-    <button class="chip ghost" id="today-btn">Today</button>
-    <span class="spacer"></span>
-    <span class="updated" id="updated" aria-live="polite"></span>
-    <button class="icon-btn" id="refresh-btn" aria-label="Refresh now" title="Refresh">↻</button>
+    <div class="date-status">
+      <span class="updated" id="updated" aria-live="polite"></span>
+      <button class="icon-btn" id="refresh-btn" aria-label="Refresh now" title="Refresh">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2"/></svg></button>
+    </div>
   </div>
 
   <section id="view" aria-live="polite"></section>
 </main>
 
-<dialog id="help" aria-labelledby="help-title">
+<dialog id="help" class="sheet" aria-labelledby="help-title">
   <form method="dialog" class="dialog">
+    <p class="eyebrow">Reading the numbers</p>
     <h2 id="help-title">How the numbers work</h2>
-    <p><strong>Every confidence starts from the bookmakers' line.</strong> In testing, their line was the most accurate
-      single number we found, more accurate than our model alone. The model only supplies the shape around it: how
-      likely 15+, 20+ or 25+ points are once the line is known.</p>
-    <p><strong>Does a 85% pick really hit 85% of the time?</strong> On 2,877 picks from this season's real lines, picks
-      stated at 86.5% on average came true 87.5% of the time. The Track record tab keeps checking this on live games.</p>
-    <p><strong>Why are leans on the bookmakers' lines only 50–55%?</strong> Bookmakers set those lines to be near coin
-      flips. A lean tells you which way the line tilts, not a sure thing.</p>
-    <p><strong>Not betting advice.</strong> These are predictions to follow. In testing, the model did not beat the
-      bookmakers' prices, so a high-confidence pick is likely, not profitable.</p>
-    <p class="muted">Times are shown in IST. Games are grouped by US game date. Picks for each game appear 60–90 minutes
-      before its tip-off, when the bookmakers' lines are fetched.</p>
+    <div class="help-grid">
+      <section>
+        <h3>Every chance starts from the bookmakers' line</h3>
+        <p>In testing, their line was the most accurate single number we found, more accurate than our model alone.
+          The model only supplies the shape around it: how likely 15+, 20+ or 25+ points are once the line is known.</p>
+      </section>
+      <section>
+        <h3>Three modes</h3>
+        <p>Each player's pick in a mode is the highest points mark he reaches with that mode's chance. Safer picks come
+          true more often and pay less. Fair odds = 1 ÷ chance, with no bookmaker margin.</p>
+        <div id="help-modes" class="help-modes"></div>
+      </section>
+      <section>
+        <h3>Early and final picks</h3>
+        <p>Early picks appear the evening before (IST), from that evening's odds and injury news. About 60–90 minutes
+          before each tip-off they are replaced by final picks from fresh odds.</p>
+      </section>
+      <section>
+        <h3>Leans are near coin flips</h3>
+        <p>Bookmakers set their lines to be close to 50/50, so a lean only tells you which way a line tilts.</p>
+      </section>
+    </div>
+    <p class="note"><strong>Not betting advice.</strong> In testing the model did not beat the bookmakers' prices, so a
+      high-confidence pick is likely, not profitable. Times in IST; games grouped by US game date.</p>
     <div class="dialog-actions"><button class="btn" value="close">Got it</button></div>
   </form>
+</dialog>
+
+<dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
+  <div class="drawer-inner" id="drawer-body"></div>
+</dialog>
+
+<dialog id="kbar" class="kbar" aria-label="Search and commands">
+  <div class="kbar-box">
+    <div class="kbar-input">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+      <input id="kbar-q" type="text" placeholder="Search a player, team or command…" autocomplete="off" spellcheck="false"
+        role="combobox" aria-expanded="true" aria-controls="kbar-list" aria-autocomplete="list">
+      <kbd>Esc</kbd>
+    </div>
+    <ul id="kbar-list" class="kbar-list" role="listbox" aria-label="Results"></ul>
+    <div class="kbar-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>/</kbd> or <kbd>Ctrl K</kbd> anywhere</span></div>
+  </div>
 </dialog>
 
 <script src="app.js"></script>

@@ -26,7 +26,7 @@ BOARDS = DATA / "boards"
 STATIC = Path(__file__).parent / "ui_static"
 EVID = ROOT / "docs" / "evidence"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
+         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
 
 
 def db() -> sqlite3.Connection:
