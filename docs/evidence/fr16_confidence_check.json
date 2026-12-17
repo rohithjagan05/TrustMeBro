@@ -1,71 +1,95 @@
 {
  "lines": 4576,
- "milestone_outcomes": 27812,
+ "milestone_outcomes": 130025,
  "table": [
   {
    "bin": "(0.0, 0.25]",
-   "n": 13151,
-   "stated": 0.0841,
-   "actual": 0.065
+   "n": 64786,
+   "stated": 0.0844,
+   "actual": 0.0662
   },
   {
-   "bin": "(0.25, 0.5]",
-   "n": 4282,
-   "stated": 0.3684,
-   "actual": 0.3487
+   "bin": "(0.25, 0.4]",
+   "n": 13699,
+   "stated": 0.3214,
+   "actual": 0.2962
+  },
+  {
+   "bin": "(0.4, 0.5]",
+   "n": 7816,
+   "stated": 0.4501,
+   "actual": 0.4312
   },
   {
    "bin": "(0.5, 0.6]",
-   "n": 1353,
-   "stated": 0.55,
-   "actual": 0.5225
+   "n": 7165,
+   "stated": 0.5507,
+   "actual": 0.5378
   },
   {
    "bin": "(0.6, 0.7]",
-   "n": 1521,
-   "stated": 0.6513,
-   "actual": 0.6515
+   "n": 7266,
+   "stated": 0.6507,
+   "actual": 0.6451
   },
   {
    "bin": "(0.7, 0.75]",
-   "n": 814,
-   "stated": 0.7251,
-   "actual": 0.7297
+   "n": 3762,
+   "stated": 0.7252,
+   "actual": 0.7209
   },
   {
    "bin": "(0.75, 0.8]",
-   "n": 860,
-   "stated": 0.776,
-   "actual": 0.7802
+   "n": 4043,
+   "stated": 0.7754,
+   "actual": 0.7769
   },
   {
    "bin": "(0.8, 0.85]",
-   "n": 974,
-   "stated": 0.8258,
-   "actual": 0.8029
+   "n": 4396,
+   "stated": 0.8256,
+   "actual": 0.8196
   },
   {
    "bin": "(0.85, 0.9]",
-   "n": 1181,
-   "stated": 0.8756,
-   "actual": 0.8679
+   "n": 5033,
+   "stated": 0.8758,
+   "actual": 0.8726
   },
   {
    "bin": "(0.9, 0.95]",
-   "n": 1675,
-   "stated": 0.9267,
-   "actual": 0.9158
+   "n": 6337,
+   "stated": 0.9259,
+   "actual": 0.926
   },
   {
    "bin": "(0.95, 1.0]",
-   "n": 2001,
-   "stated": 0.9737,
-   "actual": 0.964
+   "n": 5722,
+   "stated": 0.9714,
+   "actual": 0.9652
   }
  ],
- "offered_picks": {
-  "n": 2877,
-  "stated": 0.8647,
-  "actual": 0.8745
+ "modes": {
+  "balanced": {
+   "n": 2840,
+   "stated": 0.6281,
+   "actual": 0.6303,
+   "mean_mark": 15.2,
+   "fair_odds": 1.59
+  },
+  "bold": {
+   "n": 3779,
+   "stated": 0.4274,
+   "actual": 0.4038,
+   "mean_mark": 17.0,
+   "fair_odds": 2.34
+  },
+  "safe": {
+   "n": 1329,
+   "stated": 0.8642,
+   "actual": 0.8856,
+   "mean_mark": 12.9,
+   "fair_odds": 1.16
+  }
  }
 }

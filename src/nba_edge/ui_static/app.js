@@ -4,11 +4,13 @@
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (p, d = 0) => (p == null ? "–" : (p * 100).toFixed(d) + "%");
+const MODE_NAME = { safe: "Safe", balanced: "Balanced", bold: "Bold" };
+const odds = (o) => (o == null ? "–" : o.toFixed(2));
 const rs = (v) => (v == null ? "–" : (v < 0 ? "−₹" : "₹") + Math.abs(v).toFixed(2));
 
 const state = {
   tab: "today", meta: null, date: null, day: null, board: {}, record: null, ledgers: null, game: null,
-  filters: { minConf: 75, q: "", starred: false, top: true },
+  filters: { mode: localStorage.getItem("nbaedge.mode") || "safe", q: "", starred: false, top: true },
   stars: new Set(JSON.parse(localStorage.getItem("nbaedge.stars") || "[]")),
   sort: { key: "gap", dir: -1 },
 };
@@ -139,7 +141,7 @@ function pickCard(p) {
     <div class="conf">
       <div class="bar" role="progressbar" aria-valuenow="${Math.round(p.p * 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="Confidence"><i style="width:${p.p * 100}%"></i></div>
       <span class="pct">${pct(p.p)}</span>
-      <span class="lbl">${esc(p.level)} confidence · model expects ${p.predicted ?? "–"} pts</span>
+      <span class="lbl">${esc(p.level)} confidence · fair odds <strong class="num">${odds(p.fair_odds)}</strong> · model expects ${p.predicted ?? "–"} pts</span>
     </div>
     <div class="pick-foot">${resultBadge(p.result)} ${gameState(p.game_id)}</div>
     <details class="why"><summary>Why this pick</summary>${reasonsList(p)}${spark(p.last10, p.mark)}${ladder(p.milestones, p.mark)}</details>
@@ -162,34 +164,27 @@ function gamesStrip(selectable = true) {
 function filtered() {
   const f = state.filters, q = f.q.trim().toLowerCase();
   return state.day.picks.filter((p) =>
-    p.p * 100 >= f.minConf && (!f.top || p.top) && (!f.starred || state.stars.has(p.id)) &&
+    p.mode === f.mode && (!f.top || p.top) && (!f.starred || state.stars.has(p.id)) &&
     (!state.game || p.game_id === state.game) && (!q || p.player.toLowerCase().includes(q) || p.game.toLowerCase().includes(q)));
 }
 
 function renderToday() {
   const d = state.day;
   if (!d) return `<div class="empty">Loading…</div>`;
-  const potd = d.picks.find((p) => p.id === d.pick_of_day);
   let h = gamesStrip();
   if (!d.games.length) return h + `<div class="card empty"><strong>No games on this date</strong>Use the arrows to pick another day.</div>`;
-  if (potd) {
-    h += `<div class="section-title"><h2>Pick of the day</h2><p>The most likely pick of the day's list</p></div>
-      <article class="card hero">
-        <div class="ring" style="--p:${(potd.p * 100).toFixed(1)}"><div><div><div class="pct">${pct(potd.p)}</div><div class="lv">${esc(potd.level)}</div></div></div></div>
-        <div>
-          <div class="eyebrow">Most likely</div>
-          <h3>${esc(potd.player)} scores ${potd.mark}+ points</h3>
-          <div class="meta">${esc(potd.game)} · tip ${esc(potd.tip_ist)} IST · bookmakers' line ${potd.line} · model expects ${potd.predicted} pts</div>
-          <div class="pick-foot" style="margin-top:8px">${resultBadge(potd.result)} ${gameState(potd.game_id)} ${starBtn(potd.id)}</div>
-          <details class="why" open><summary>Why</summary>${reasonsList(potd)}${spark(potd.last10, potd.mark)}</details>
-        </div>
-      </article>`;
+  const tops = Object.keys(MODE_NAME).map((m) => [m, d.picks.find((p) => p.id === d.top_of?.[m])]);
+  if (tops.some(([, p]) => p)) {
+    h += `<div class="section-title"><h2>Top pick in each mode</h2><p>Safer picks win more often and pay less. Tap a mode to see its full list.</p></div>
+      <div class="modes">${tops.map(([m, p]) => modeCard(m, p, d.modes[m])).join("")}</div>`;
   }
   const list = filtered();
   const f = state.filters;
-  h += `<div class="section-title"><h2>Picks</h2><p>The highest points mark each player is likely to reach</p></div>
+  const mi = d.modes[f.mode];
+  h += `<div class="section-title"><h2>${MODE_NAME[f.mode]} picks</h2><p>${esc(mi.text)}: the highest points mark each player reaches with ${modeRange(mi)} chance${mi.tested ? ` · in testing ${pct(mi.tested.stated)} stated, ${pct(mi.tested.actual)} came true (${mi.tested.n.toLocaleString()} picks)` : ""}</p></div>
     <div class="card filters" role="search">
-      <label>Min confidence <input type="range" id="f-conf" min="75" max="97" step="1" value="${f.minConf}" aria-valuetext="${f.minConf}%"><span class="num" id="f-conf-v">${f.minConf}%</span></label>
+      <div class="seg" role="radiogroup" aria-label="Mode">${Object.entries(MODE_NAME).map(([m, n]) =>
+        `<button role="radio" data-mode="${m}" aria-checked="${f.mode === m}">${n} <span class="faint">${modeRange(d.modes[m])}</span></button>`).join("")}</div>
       <button class="chip" id="f-top" aria-pressed="${f.top}" title="Only the day's published top ${d.settings.top_n}, at most ${d.settings.per_game} per game">Top ${d.settings.top_n}</button>
       <button class="chip" id="f-star" aria-pressed="${f.starred}">★ My picks</button>
       ${state.game ? `<button class="chip" id="f-game" aria-pressed="true">${esc(d.games.find((g) => g.game_id === state.game)?.matchup)} ✕</button>` : ""}
@@ -217,9 +212,31 @@ function renderToday() {
   return h;
 }
 
+function modeRange(mi) { return mi.hi >= 1 ? `${pct(mi.lo)}+` : `${pct(mi.lo)}–${pct(mi.hi)}`; }
+function modeCard(m, p, mi) {
+  const t = mi?.tested;
+  const body = p ? `<div class="mc-pick">${esc(p.player)} <span>${p.mark}+ pts</span></div>
+      <div class="mc-nums"><span class="mc-pct num">${pct(p.p)}</span><span class="mc-odds">fair odds <strong class="num">${odds(p.fair_odds)}</strong></span></div>
+      <div class="mc-meta">${esc(p.game)} · ${esc(p.tip_ist.split(" ").pop())} IST · line ${p.line}</div>
+      <div class="pick-foot">${resultBadge(p.result)} ${gameState(p.game_id)} ${starBtn(p.id)}</div>
+      <details class="why"><summary>Why</summary>${reasonsList(p)}${spark(p.last10, p.mark)}</details>`
+    : `<div class="mc-empty">No ${m} pick yet</div>`;
+  return `<article class="card mode-card mode-${m}" aria-label="${MODE_NAME[m]} top pick">
+    <button class="mc-head" data-mode="${m}" aria-pressed="${state.filters.mode === m}">
+      <span class="mc-name">${MODE_NAME[m]}</span><span class="mc-range">${modeRange(mi)} · ${esc(mi.text.toLowerCase())}</span></button>
+    ${body}
+    ${t ? `<div class="mc-tested">Tested: ${pct(t.stated)} stated → <strong>${pct(t.actual)}</strong> came true</div>` : ""}
+  </article>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode]");
+  if (!b) return;
+  state.filters.mode = b.dataset.mode;
+  localStorage.setItem("nbaedge.mode", b.dataset.mode);
+  render();
+});
+
 function bindToday() {
-  const c = $("#f-conf");
-  if (c) c.oninput = () => { state.filters.minConf = +c.value; $("#f-conf-v").textContent = c.value + "%"; rerenderList(); };
   const q = $("#f-q");
   if (q) q.oninput = () => { state.filters.q = q.value; rerenderList(); };
   const t = $("#f-top"); if (t) t.onclick = () => { state.filters.top = !state.filters.top; render(); };
@@ -290,23 +307,23 @@ async function renderRecord() {
         <div class="s">${diff == null ? "no settled picks yet" : `${diff >= 0 ? "+" : ""}${(diff * 100).toFixed(1)} points vs stated`}</div></div>
     </div>`;
   if (L.n && L.n < 100) h += `<p class="faint" style="font-size:13px">With fewer than about 100 settled picks, the live rate can swing by ±10 points by chance alone.</p>`;
-  h += `<div class="section-title"><h2>By confidence level</h2><p>Bar = how often picks came true · line = stated confidence</p></div><div class="card" style="padding:6px 18px">
-    ${r.bands.map((b) => `<div class="calib-row"><div><strong>${esc(b.level)}</strong><div class="faint" style="font-size:12px">${esc(b.range)}</div></div>
+  h += `<div class="section-title"><h2>By mode</h2><p>Bar = how often picks came true · line = stated confidence</p></div><div class="card" style="padding:6px 18px">
+    ${r.bands.map((b) => `<div class="calib-row"><div><strong>${MODE_NAME[b.level] || esc(b.level)}</strong><div class="faint" style="font-size:12px">${esc(b.range)}</div></div>
       <div class="dual" aria-label="${esc(b.level)}: stated ${pct(b.stated)}, came true ${pct(b.actual)}">${b.n ? `<span class="a" style="width:${b.actual * 100}%"></span><span class="s" style="left:${b.stated * 100}%"></span>` : ""}</div>
       <div class="t num">${b.n ? `${pct(b.actual)} of ${b.n} <span class="faint">(stated ${pct(b.stated)})</span>` : '<span class="faint">no settled picks</span>'}</div></div>`).join("")}</div>`;
   if (r.backtest) {
-    const o = r.backtest.offered_picks;
     h += `<div class="section-title"><h2>Tested on past games</h2><p>This season's real bookmaker lines, before the app existed</p></div>
       <div class="card" style="padding:6px 18px">${r.backtest.table.filter((t) => t.stated >= 0.5).map((t) => `<div class="calib-row"><div class="num">${pct(t.stated)}</div>
         <div class="dual"><span class="a" style="width:${t.actual * 100}%"></span><span class="s" style="left:${t.stated * 100}%"></span></div>
         <div class="t num">${pct(t.actual)} came true <span class="faint">(${t.n.toLocaleString()})</span></div></div>`).join("")}</div>
-      <p class="faint" style="font-size:13px">Picks of the kind the app offers (10+ point marks at 75%+): ${o.n.toLocaleString()} picks, stated ${pct(o.stated, 1)}, came true ${pct(o.actual, 1)}.</p>`;
+      <div class="kpis" style="margin-top:12px">${Object.entries(r.backtest.modes || {}).map(([m, t]) => `<div class="card kpi"><div class="k">${MODE_NAME[m]} picks, past games</div>
+        <div class="v">${pct(t.actual, 1)}</div><div class="s">came true · stated ${pct(t.stated, 1)} · ${t.n.toLocaleString()} picks · fair odds ~${odds(t.fair_odds)}</div></div>`).join("")}</div>`;
   }
   h += `<div class="section-title"><h2>By day</h2></div><div class="card table-wrap"><table><thead><tr><th>US date</th><th class="n">Picks</th><th class="n">Settled</th><th class="n">Came true</th><th class="n">Stated</th></tr></thead><tbody>
     ${r.days.map((d) => `<tr><td>${esc(fmtDate(d.date))} <span class="faint">${d.date}</span></td><td class="n">${d.n}</td><td class="n">${d.settled}</td>
       <td class="n">${d.settled ? `${d.hits} (${pct(d.hits / d.settled)})` : "–"}</td><td class="n">${pct(d.stated)}</td></tr>`).join("") || `<tr><td colspan="5" class="faint">No days yet</td></tr>`}</tbody></table></div>`;
-  if (r.recent.length) h += `<div class="section-title"><h2>Recent picks</h2></div><div class="card table-wrap"><table><thead><tr><th>Date</th><th>Pick</th><th class="n">Confidence</th><th>Game</th><th>Result</th></tr></thead><tbody>
-    ${r.recent.map((p) => `<tr><td>${esc(p.date)}</td><td>${esc(p.pick)}</td><td class="n">${pct(p.p)}</td><td>${esc(p.game)}</td><td>${resultBadge(p.result) || '<span class="faint">to play</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+  if (r.recent.length) h += `<div class="section-title"><h2>Recent picks</h2></div><div class="card table-wrap"><table><thead><tr><th>Date</th><th>Mode</th><th>Pick</th><th class="n">Confidence</th><th class="n">Fair odds</th><th>Game</th><th>Result</th></tr></thead><tbody>
+    ${r.recent.map((p) => `<tr><td>${esc(p.date)}</td><td>${MODE_NAME[p.mode]}</td><td>${esc(p.pick)}</td><td class="n">${pct(p.p)}</td><td class="n">${odds(p.fair_odds)}</td><td>${esc(p.game)}</td><td>${resultBadge(p.result) || '<span class="faint">to play</span>'}</td></tr>`).join("")}</tbody></table></div>`;
   return h;
 }
 

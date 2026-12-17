@@ -23,9 +23,14 @@ from .config import ROOT, load_config
 CFG = load_config()
 DATA = ROOT / CFG["paths"]["data_dir"]
 OUT = DATA / "picks"
-THRESHOLDS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50]
-MIN_PICK_CONF = 0.75          # a milestone is offered only from this chance up
+THRESHOLDS = list(range(5, 51))  # every whole points mark (boards before 17 Dec 07:00 IST have 5-point steps)
 MIN_MILESTONE = 10            # "5+ points" is too trivial to recommend
+# Three ways to pick (owner, 17 Dec 2026): each player's pick in a mode is the highest mark he reaches with at
+# least the mode's lower chance. Higher chance pays less: fair odds = 1 / chance.
+MODES = {"safe": (0.85, 1.0), "balanced": (0.60, 0.85), "bold": (0.40, 0.60)}
+MODE_TEXT = {"safe": "Very likely, small payout", "balanced": "Likely, medium payout",
+             "bold": "About a coin flip, bigger payout"}
+MIN_PICK_CONF = MODES["balanced"][0]   # lowest chance shown as a recommended pick outside bold
 PER_GAME = 2
 TOP_N = 10
 MIN_BOOKS = 2
@@ -59,11 +64,28 @@ def milestones(pmf: np.ndarray, line: float, p_market_over: float) -> dict[int, 
 def level(p: float) -> str:
     if p >= 0.90:
         return "very high"
-    if p >= 0.82:
+    if p >= 0.80:
         return "high"
-    if p >= MIN_PICK_CONF:
-        return "good"
-    return "low"
+    if p >= 0.65:
+        return "medium"
+    if p >= 0.50:
+        return "moderate"
+    return "long shot"
+
+
+def fair_odds(p: float) -> float:
+    """Decimal odds with no bookmaker margin. A bookmaker would pay less."""
+    return round(1 / p, 2)
+
+
+def select(m: dict[int, float], mode: str) -> int | None:
+    """The highest mark (at least MIN_MILESTONE) whose chance is at least the mode's floor and below its ceiling."""
+    lo, hi = MODES[mode]
+    ok = [t for t, p in m.items() if t >= MIN_MILESTONE and p >= lo]
+    if not ok:
+        return None
+    t = max(ok)
+    return t if m[t] < hi else None
 
 
 def lean_level(p: float) -> str:
@@ -116,8 +138,9 @@ def reasons(r: dict, threshold: float, over: bool = True) -> tuple[list[str], li
 
 # ---------------------------------------------------------------- digest
 
-def candidates(boards: list[dict], per_game: int | None = PER_GAME) -> tuple[list[dict], list[dict]]:
-    """(milestone picks, line leans), each sorted most likely first; milestones capped per game unless None."""
+def candidates(boards: list[dict], per_game: int | None = PER_GAME, mode: str = "safe") -> tuple[list[dict], list[dict]]:
+    """(milestone picks for one mode, line leans), each sorted most likely first; milestones capped per game
+    unless per_game is None."""
     ms, leans = [], []
     for b in boards:
         for r in b["rows"]:
@@ -128,10 +151,9 @@ def candidates(boards: list[dict], per_game: int | None = PER_GAME) -> tuple[lis
                 continue
             base = {"game": b["matchup"], "tip_utc": b["tip_utc"], "game_id": b["game_id"], "row": r}
             m = {int(k): v for k, v in r["milestones"].items()}
-            ok = [t for t in THRESHOLDS if t >= MIN_MILESTONE and m[t] >= MIN_PICK_CONF]
-            if ok:
-                t = max(ok)                               # the highest milestone he is likely to reach
-                ms.append({**base, "pick": f"{r['player_name']} {t}+ points", "threshold": t, "p": m[t]})
+            t = select(m, mode)
+            if t is not None:
+                ms.append({**base, "pick": f"{r['player_name']} {t}+ points", "threshold": t, "p": m[t], "mode": mode})
             p = r["market_p_over"]
             side = "Over" if p >= 0.5 else "Under"
             leans.append({**base, "pick": f"{r['player_name']} {side} {r['line']}", "side": side,
@@ -157,9 +179,8 @@ def _ist(utc: str) -> str:
 
 def _block(x: dict, title: str) -> list[str]:
     r = x["row"]
-    over_t = x["threshold"] - 0.5
-    sup, cau = reasons(r, over_t, True)
-    lines = [f"**{title}{x['pick']}**: {x['p']:.0%} ({level(x['p'])})  ",
+    sup, cau = reasons(r, x["threshold"] - 0.5, True)
+    lines = [f"**{title}{x['pick']}**: {x['p']:.0%} ({level(x['p'])}), fair odds {fair_odds(x['p']):.2f}  ",
              f"{x['game']}, tip {_ist(x['tip_utc'])} IST. Bookmakers' line {r['line']} "
              f"({r['market_p_over']:.0%} Over); model's predicted points {r['predicted_points']}.", ""]
     lines += [f"- Why: {s}" for s in sup[:5]] or ["- Why: mostly the bookmakers' line sits well above this mark"]
@@ -167,24 +188,27 @@ def _block(x: dict, title: str) -> list[str]:
     return lines + [""]
 
 
-def render(date_us: str, boards: list[dict]) -> str:
-    ms, leans = candidates(boards)
+def render(date_us: str, boards: list[dict], per_mode: int = 5) -> str:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     out = [f"# Today's picks, US date {date_us}", "",
            f"Updated {_ist(now)} IST from {len(boards)} game(s) with pick-time odds. Games are added as their odds "
            "arrive, 60 to 90 minutes before each tip-off. Predictions to follow, not bets.", "",
            "**How to read the confidence:** every percentage starts from the bookmakers' line (the most accurate "
-           "number we found) and uses the model only for the shape around it. On this season's games, picks stated "
-           "at 75% came true 75% of the time, 85% → 84%, 93% → 91%.", ""]
-    if not ms and not leans:
+           "number we found) and uses the model only for the shape around it. Fair odds = 1 / chance, with no "
+           "bookmaker margin; a bookmaker would pay less. Safer picks win more often and pay less: no mode beats "
+           "the bookmakers.", ""]
+    by = {m: candidates(boards, mode=m)[0] for m in MODES}
+    leans = candidates(boards)[1]
+    if not any(by.values()) and not leans:
         return "\n".join(out + ["No games with pick-time odds yet today."]) + "\n"
-    if ms:
-        out += ["## Pick of the day", ""] + _block(ms[0], "")
-        out += ["## Most likely picks", "",
-                f"The highest points mark each player is likely to reach (at least {MIN_PICK_CONF:.0%}), "
-                f"at most {PER_GAME} per game.", ""]
-        for i, x in enumerate(ms[1:TOP_N], 2):
-            out += _block(x, f"{i}. ")
+    if by["safe"]:
+        out += ["## Pick of the day", ""] + _block(by["safe"][0], "")
+    for m, (lo, hi) in MODES.items():
+        out += [f"## {m.capitalize()} picks ({lo:.0%}{'+' if hi >= 1 else f'-{hi:.0%}'}, fair odds "
+                f"{1 / min(hi, 0.99):.2f}-{1 / lo:.2f})" if hi < 1 else f"## {m.capitalize()} picks ({lo:.0%}+, fair odds "
+                f"up to {1 / lo:.2f})", "", f"{MODE_TEXT[m]}. At most {PER_GAME} per game.", ""]
+        xs = by[m][:per_mode]
+        out += [l for i, x in enumerate(xs, 1) for l in _block(x, f"{i}. ")] or ["None today.", ""]
     out += ["## Leans on the bookmakers' lines", "",
             "The bookmakers set these lines as near coin flips, so no lean here is better than about 55%. "
             "Model agreement is shown for interest only: on past games it did not make picks more accurate.", "",
@@ -222,21 +246,28 @@ def check() -> dict:
     X["player_id"] = X["player_id"].astype(int)
     J = L.merge(X[X["season"] == "2026-27"], on=["game_id", "player_id"], suffixes=("", "_x"))
     pmf = load_model("2026-27").pmf(J)
-    rows = []
+    rows, picked = [], []
     for i in range(len(J)):
         m = milestones(pmf[i], J["line"].iat[i], J["p_mkt"].iat[i])
+        y = int(J["points"].iat[i])
         for t, p in m.items():
-            rows.append((t, p, int(J["points"].iat[i] >= t)))
+            rows.append((t, p, int(y >= t)))
+        for mode in MODES:                                   # the pick each mode would have offered
+            t = select(m, mode)
+            if t is not None:
+                picked.append((mode, t, m[t], int(y >= t)))
     r = pd.DataFrame(rows, columns=["t", "p", "y"])
     r = r[(r["p"] > 0.01) & (r["p"] < 0.995)]
-    b = pd.cut(r["p"], [0, .25, .5, .6, .7, .75, .8, .85, .9, .95, 1])
+    b = pd.cut(r["p"], [0, .25, .4, .5, .6, .7, .75, .8, .85, .9, .95, 1])
     tab = r.groupby(b, observed=True).agg(n=("y", "size"), stated=("p", "mean"), actual=("y", "mean"))
-    picks = r[(r["p"] >= MIN_PICK_CONF) & (r["t"] >= MIN_MILESTONE)]
+    pk = pd.DataFrame(picked, columns=["mode", "t", "p", "y"])
+    modes = {m: {"n": int(len(g)), "stated": round(float(g["p"].mean()), 4), "actual": round(float(g["y"].mean()), 4),
+                 "mean_mark": round(float(g["t"].mean()), 1), "fair_odds": round(float((1 / g["p"]).mean()), 2)}
+             for m, g in pk.groupby("mode")}
     res = {"lines": len(J), "milestone_outcomes": len(r),
            "table": [{"bin": str(k), "n": int(v.n), "stated": round(v.stated, 4), "actual": round(v.actual, 4)}
                      for k, v in tab.iterrows()],
-           "offered_picks": {"n": len(picks), "stated": round(float(picks["p"].mean()), 4),
-                             "actual": round(float(picks["y"].mean()), 4)}}
+           "modes": modes}
     print(json.dumps(res, indent=1))
     return res
 

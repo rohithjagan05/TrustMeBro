@@ -48,17 +48,22 @@ def test_fr17_day_shows_picks_with_results(fake):
     d = ui.api_day(DATE)
     by = {p["player"]: p for p in d["picks"]}
     assert by["Hit Guy"]["mark"] == 15 and by["Hit Guy"]["result"] == {"state": "hit", "points": 22}
+    assert by["Hit Guy"]["mode"] == "safe" and by["Hit Guy"]["fair_odds"] == 1.18
+    assert by["Miss Guy"]["mode"] == "balanced"
     assert by["Miss Guy"]["result"] == {"state": "miss", "points": 3}
     assert by["Sat Guy"]["result"]["state"] == "void"
-    assert d["pick_of_day"] == by["Sat Guy"]["id"]                  # 90% is the most likely
+    assert d["pick_of_day"] == by["Sat Guy"]["id"] == d["top_of"]["safe"]      # 90% is the most likely
+    assert d["top_of"]["balanced"] == by["Miss Guy"]["id"] and d["top_of"]["bold"] is None
     assert d["games"][0]["state"] == "final" and d["games"][0]["has_picks"]
 
 
 def test_fr17_record_counts_only_settled_picks(fake):
     r = ui.api_record()
-    # the published list has at most 2 per game: Sat Guy (90%, void) and Hit Guy (85%); Miss Guy (80%) is cut
-    assert [p["player"] for p in r["recent"]] == ["Sat Guy", "Hit Guy"]
-    assert r["live"]["n"] == 1 and r["live"]["actual"] == 1.0                   # void left out
+    # safe list (85%+, 2 per game): Sat Guy (90%, did not play) and Hit Guy 15+ (85%); balanced: Miss Guy 10+ (80%)
+    assert sorted((p["mode"], p["player"]) for p in r["recent"]) == [
+        ("balanced", "Miss Guy"), ("safe", "Hit Guy"), ("safe", "Sat Guy")]
+    assert r["live"]["n"] == 2 and r["live"]["actual"] == 0.5                   # void left out
+    assert {b["level"]: b["n"] for b in r["bands"]} == {"safe": 1, "balanced": 1, "bold": 0}
 
 
 def test_fr17_server_is_local_only_and_blocks_paths_outside_the_app(fake):

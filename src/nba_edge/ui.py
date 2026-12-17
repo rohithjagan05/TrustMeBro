@@ -70,6 +70,7 @@ def pick_json(x: dict, rank: int | None, con, cache) -> dict:
     why, watch = P.reasons(r, t - 0.5, True)
     return {"id": f"{x['game_id']}:{r['player_id']}:{t}", "player": r["player_name"], "player_id": r["player_id"],
             "team": r.get("team"), "mark": t, "pick": x["pick"], "p": x["p"], "level": P.level(x["p"]),
+            "mode": x.get("mode", "safe"), "fair_odds": P.fair_odds(x["p"]),
             "game_id": x["game_id"], "game": x["game"], "tip_utc": x["tip_utc"], "tip_ist": ist(x["tip_utc"]),
             "line": r["line"], "market_over": r["market_p_over"], "predicted": r.get("predicted_points"),
             "last10": (r.get("context") or {}).get("last10", []), "milestones": r.get("milestones"),
@@ -99,14 +100,26 @@ def api_day(date: str) -> dict:
                       "tip_ist": ist(g["tip_utc"]), "state": state, "board": g["game_id"] in have,
                       "has_picks": g["game_id"] in with_ms,
                       "picks_from_ist": ist(due.strftime("%Y-%m-%dT%H:%M:%SZ"))})
-    top, leans = P.candidates(bs)
-    allm, _ = P.candidates(bs, per_game=None)
-    rank = {(x["game_id"], x["row"]["player_id"], x["threshold"]): i + 1 for i, x in enumerate(top[:P.TOP_N])}
-    pk = [pick_json(x, rank.get((x["game_id"], x["row"]["player_id"], x["threshold"])), con, cache) for x in allm]
-    return {"date": date, "updated_ist": ist(now), "games": games, "picks": pk,
-            "pick_of_day": next((p["id"] for p in pk if p["rank"] == 1), None),
-            "leans": [lean_json(x, con, cache) for x in leans[:12]],
-            "settings": {"min_conf": P.MIN_PICK_CONF, "top_n": P.TOP_N, "per_game": P.PER_GAME}}
+    pk, top_of = [], {}
+    for mode in P.MODES:
+        top, _ = P.candidates(bs, mode=mode)
+        allm, _ = P.candidates(bs, per_game=None, mode=mode)
+        rank = {(x["game_id"], x["row"]["player_id"], x["threshold"]): i + 1 for i, x in enumerate(top[:P.TOP_N])}
+        ms = [pick_json(x, rank.get((x["game_id"], x["row"]["player_id"], x["threshold"])), con, cache) for x in allm]
+        top_of[mode] = next((m["id"] for m in ms if m["rank"] == 1), None)
+        pk += ms
+    leans = P.candidates(bs)[1]
+    return {"date": date, "updated_ist": ist(now), "games": games, "picks": pk, "top_of": top_of,
+            "pick_of_day": top_of.get("safe"), "leans": [lean_json(x, con, cache) for x in leans[:12]],
+            "modes": mode_info(),
+            "settings": {"top_n": P.TOP_N, "per_game": P.PER_GAME}}
+
+
+def mode_info() -> dict:
+    """Each mode's range and its tested record on past games (FR-16 evidence)."""
+    ev = EVID / "fr16_confidence_check.json"
+    tested = json.loads(ev.read_text(encoding="utf-8")).get("modes", {}) if ev.exists() else {}
+    return {m: {"lo": lo, "hi": hi, "text": P.MODE_TEXT[m], "tested": tested.get(m)} for m, (lo, hi) in P.MODES.items()}
 
 
 def api_board(date: str, game_id: str) -> dict:
@@ -134,16 +147,17 @@ def api_record() -> dict:
     con, cache = db(), {}
     days, every = [], []
     for d in sorted((p.name for p in BOARDS.iterdir() if p.is_dir()), reverse=True) if BOARDS.exists() else []:
-        top, _ = P.candidates(boards_for(d))
-        ps = [pick_json(x, i + 1, con, cache) | {"date": d} for i, x in enumerate(top[:P.TOP_N])]
+        bs = boards_for(d)
+        ps = [pick_json(x, i + 1, con, cache) | {"date": d}
+              for mode in P.MODES for i, x in enumerate(P.candidates(bs, mode=mode)[0][:P.TOP_N])]
         done = [p for p in ps if p["result"]["state"] in ("hit", "miss")]
         days.append({"date": d, "n": len(ps), "settled": len(done), "hits": sum(p["result"]["state"] == "hit" for p in done),
                      "stated": sum(p["p"] for p in done) / len(done) if done else None})
         every += ps
     done = [p for p in every if p["result"]["state"] in ("hit", "miss")]
     bands = []
-    for lo, hi, name in ((0.75, 0.82, "good"), (0.82, 0.90, "high"), (0.90, 1.01, "very high")):
-        b = [p for p in done if lo <= p["p"] < hi]
+    for name, (lo, hi) in P.MODES.items():
+        b = [p for p in done if p["mode"] == name]
         bands.append({"level": name, "range": f"{lo:.0%}–{min(hi, 1):.0%}", "n": len(b),
                       "stated": sum(p["p"] for p in b) / len(b) if b else None,
                       "actual": sum(p["result"]["state"] == "hit" for p in b) / len(b) if b else None})
@@ -152,7 +166,7 @@ def api_record() -> dict:
     return {"live": {"n": len(done), "stated": sum(p["p"] for p in done) / len(done) if done else None,
                      "actual": sum(p["result"]["state"] == "hit" for p in done) / len(done) if done else None,
                      "pending": sum(p["result"]["state"] == "pending" for p in every)},
-            "bands": bands, "days": days, "recent": every[:40], "backtest": check}
+            "bands": bands, "days": days, "recent": every[:60], "backtest": check, "modes": mode_info()}
 
 
 def api_ledgers() -> dict:

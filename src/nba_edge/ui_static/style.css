@@ -177,3 +177,27 @@ dialog::backdrop { background: rgba(10,12,16,.45); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* mode cards and switch (FR-16 modes) */
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.mode-card { padding: 0 16px 14px; display: flex; flex-direction: column; gap: 8px; position: relative; overflow: hidden; }
+.mode-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--mc); }
+.mode-safe { --mc: var(--good); } .mode-balanced { --mc: var(--bar); } .mode-bold { --mc: var(--accent); }
+.mc-head { all: unset; cursor: pointer; display: flex; flex-direction: column; padding-top: 14px; border-radius: 6px; }
+.mc-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mc-head[aria-pressed="true"] .mc-name::after { content: " · showing"; color: var(--faint); font-weight: 500; font-size: 12px; }
+.mc-name { font-weight: 750; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--mc); }
+.mc-range { font-size: 12px; color: var(--muted); }
+.mc-pick { font-weight: 700; font-size: 19px; letter-spacing: -.01em; line-height: 1.25; }
+.mc-pick span { color: var(--muted); font-weight: 600; }
+.mc-nums { display: flex; align-items: baseline; gap: 12px; }
+.mc-pct { font-size: 30px; font-weight: 780; letter-spacing: -.02em; }
+.mc-odds { font-size: 13px; color: var(--muted); }
+.mc-meta { font-size: 13px; color: var(--muted); }
+.mc-empty { color: var(--faint); padding: 10px 0; }
+.mc-tested { font-size: 12px; color: var(--faint); border-top: 1px dashed var(--border); padding-top: 8px; margin-top: auto; }
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 5px 12px; border-radius: 999px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); }
+.seg button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.seg button[aria-checked="true"] .faint { color: var(--muted); }
+@media (max-width: 900px) { .modes { grid-template-columns: 1fr; } }
