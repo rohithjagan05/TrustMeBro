@@ -184,12 +184,12 @@ function renderToday() {
   h += `<div class="section-title"><h2>${MODE_NAME[f.mode]} picks</h2><p>${esc(mi.text)}: the highest points mark each player reaches with ${modeRange(mi)} chance${mi.tested ? ` · in testing ${pct(mi.tested.stated)} stated, ${pct(mi.tested.actual)} came true (${mi.tested.n.toLocaleString()} picks)` : ""}</p></div>
     <div class="card filters" role="search">
       <div class="seg" role="radiogroup" aria-label="Mode">${Object.entries(MODE_NAME).map(([m, n]) =>
-        `<button role="radio" data-mode="${m}" aria-checked="${f.mode === m}">${n} <span class="faint">${modeRange(d.modes[m])}</span></button>`).join("")}</div>
+        `<button role="radio" data-mode="${m}" aria-checked="${f.mode === m}">${n} <span class="faint seg-range">${modeRange(d.modes[m])}</span></button>`).join("")}</div>
       <button class="chip" id="f-top" aria-pressed="${f.top}" title="Only the day's published top ${d.settings.top_n}, at most ${d.settings.per_game} per game">Top ${d.settings.top_n}</button>
       <button class="chip" id="f-star" aria-pressed="${f.starred}">★ My picks</button>
       ${state.game ? `<button class="chip" id="f-game" aria-pressed="true">${esc(d.games.find((g) => g.game_id === state.game)?.matchup)} ✕</button>` : ""}
       <input class="search" id="f-q" type="search" placeholder="Search player or team" value="${esc(f.q)}" aria-label="Search player or team">
-      <span class="count">${list.length} of ${d.picks.length}</span>
+      <span class="count">${list.length} of ${d.picks.filter((p) => p.mode === f.mode).length}</span>
     </div>`;
   if (!d.picks.length) {
     const next = d.games.find((g) => g.state === "upcoming" && !g.board);
@@ -245,7 +245,7 @@ function bindToday() {
 }
 function rerenderList() {             // keep focus in the filter inputs while typing or sliding
   const grid = $(".grid"), list = filtered();
-  $(".count").textContent = `${list.length} of ${state.day.picks.length}`;
+  $(".count").textContent = `${list.length} of ${state.day.picks.filter((p) => p.mode === state.filters.mode).length}`;
   const html = list.length ? list.map(pickCard).join("") : "";
   if (grid) grid.innerHTML = html; else if (list.length) render();
 }
@@ -316,7 +316,7 @@ async function renderRecord() {
       <div class="card" style="padding:6px 18px">${r.backtest.table.filter((t) => t.stated >= 0.5).map((t) => `<div class="calib-row"><div class="num">${pct(t.stated)}</div>
         <div class="dual"><span class="a" style="width:${t.actual * 100}%"></span><span class="s" style="left:${t.stated * 100}%"></span></div>
         <div class="t num">${pct(t.actual)} came true <span class="faint">(${t.n.toLocaleString()})</span></div></div>`).join("")}</div>
-      <div class="kpis" style="margin-top:12px">${Object.entries(r.backtest.modes || {}).map(([m, t]) => `<div class="card kpi"><div class="k">${MODE_NAME[m]} picks, past games</div>
+      <div class="kpis" style="margin-top:12px">${Object.keys(MODE_NAME).filter((m) => r.backtest.modes?.[m]).map((m) => [m, r.backtest.modes[m]]).map(([m, t]) => `<div class="card kpi"><div class="k">${MODE_NAME[m]} picks, past games</div>
         <div class="v">${pct(t.actual, 1)}</div><div class="s">came true · stated ${pct(t.stated, 1)} · ${t.n.toLocaleString()} picks · fair odds ~${odds(t.fair_odds)}</div></div>`).join("")}</div>`;
   }
   h += `<div class="section-title"><h2>By day</h2></div><div class="card table-wrap"><table><thead><tr><th>US date</th><th class="n">Picks</th><th class="n">Settled</th><th class="n">Came true</th><th class="n">Stated</th></tr></thead><tbody>
