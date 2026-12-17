@@ -1,0 +1,232 @@
+{
+ "safe_top10": {
+  "picks": 10,
+  "settled": 8,
+  "came_true": 7,
+  "stated": 0.8739,
+  "rows": [
+   {
+    "pick": "Paul George 11+ points",
+    "p": 0.8806,
+    "points": null,
+    "hit": null
+   },
+   {
+    "pick": "Darius Garland 11+ points",
+    "p": 0.8767,
+    "points": 10,
+    "hit": 0
+   },
+   {
+    "pick": "Desmond Bane 12+ points",
+    "p": 0.8745,
+    "points": 22,
+    "hit": 1
+   },
+   {
+    "pick": "Brandon Ingram 12+ points",
+    "p": 0.8744,
+    "points": 12,
+    "hit": 1
+   },
+   {
+    "pick": "Cedric Coward 12+ points",
+    "p": 0.8744,
+    "points": 27,
+    "hit": 1
+   },
+   {
+    "pick": "Dylan Harper 11+ points",
+    "p": 0.8744,
+    "points": 17,
+    "hit": 1
+   },
+   {
+    "pick": "Karl-Anthony Towns 12+ points",
+    "p": 0.874,
+    "points": 16,
+    "hit": 1
+   },
+   {
+    "pick": "Payton Pritchard 10+ points",
+    "p": 0.8721,
+    "points": null,
+    "hit": null
+   },
+   {
+    "pick": "Bam Adebayo 10+ points",
+    "p": 0.8718,
+    "points": 30,
+    "hit": 1
+   },
+   {
+    "pick": "Stephon Castle 11+ points",
+    "p": 0.8713,
+    "points": 21,
+    "hit": 1
+   }
+  ]
+ },
+ "safe_all": {
+  "picks": 45,
+  "settled": 43,
+  "came_true": 38,
+  "stated": 0.8613,
+  "rows": null
+ },
+ "balanced_top10": {
+  "picks": 10,
+  "settled": 10,
+  "came_true": 7,
+  "stated": 0.6536,
+  "rows": [
+   {
+    "pick": "Dejounte Murray 11+ points",
+    "p": 0.6619,
+    "points": 7,
+    "hit": 0
+   },
+   {
+    "pick": "Jalen Duren 11+ points",
+    "p": 0.661,
+    "points": 11,
+    "hit": 1
+   },
+   {
+    "pick": "Brandin Podziemski 14+ points",
+    "p": 0.6536,
+    "points": 26,
+    "hit": 1
+   },
+   {
+    "pick": "Jabari Smith Jr 12+ points",
+    "p": 0.6524,
+    "points": 14,
+    "hit": 1
+   },
+   {
+    "pick": "Tristan da Silva 12+ points",
+    "p": 0.652,
+    "points": 7,
+    "hit": 0
+   },
+   {
+    "pick": "Jalen Green 12+ points",
+    "p": 0.6518,
+    "points": 18,
+    "hit": 1
+   },
+   {
+    "pick": "Davion Mitchell 11+ points",
+    "p": 0.6516,
+    "points": 16,
+    "hit": 1
+   },
+   {
+    "pick": "Jaren Jackson Jr 10+ points",
+    "p": 0.6515,
+    "points": 12,
+    "hit": 1
+   },
+   {
+    "pick": "Jared McCain 13+ points",
+    "p": 0.6512,
+    "points": 16,
+    "hit": 1
+   },
+   {
+    "pick": "Keegan Murray 10+ points",
+    "p": 0.6492,
+    "points": 0,
+    "hit": 0
+   }
+  ]
+ },
+ "balanced_all": {
+  "picks": 103,
+  "settled": 99,
+  "came_true": 62,
+  "stated": 0.6283,
+  "rows": null
+ },
+ "bold_top10": {
+  "picks": 10,
+  "settled": 10,
+  "came_true": 5,
+  "stated": 0.457,
+  "rows": [
+   {
+    "pick": "Josh Hart 10+ points",
+    "p": 0.4787,
+    "points": 18,
+    "hit": 1
+   },
+   {
+    "pick": "Rui Hachimura 14+ points",
+    "p": 0.4579,
+    "points": 6,
+    "hit": 0
+   },
+   {
+    "pick": "Kevin Porter Jr. 12+ points",
+    "p": 0.4576,
+    "points": 15,
+    "hit": 1
+   },
+   {
+    "pick": "Charles Bassey 11+ points",
+    "p": 0.4574,
+    "points": 4,
+    "hit": 0
+   },
+   {
+    "pick": "Keegan Murray 13+ points",
+    "p": 0.457,
+    "points": 0,
+    "hit": 0
+   },
+   {
+    "pick": "Rudy Gobert 11+ points",
+    "p": 0.4536,
+    "points": 5,
+    "hit": 0
+   },
+   {
+    "pick": "Kevin Huerter 10+ points",
+    "p": 0.453,
+    "points": 10,
+    "hit": 1
+   },
+   {
+    "pick": "Brice Sensabaugh 12+ points",
+    "p": 0.4524,
+    "points": 13,
+    "hit": 1
+   },
+   {
+    "pick": "Saddiq Bey 10+ points",
+    "p": 0.4521,
+    "points": 15,
+    "hit": 1
+   },
+   {
+    "pick": "Alex Caruso 11+ points",
+    "p": 0.4506,
+    "points": 4,
+    "hit": 0
+   }
+  ]
+ },
+ "bold_all": {
+  "picks": 144,
+  "settled": 139,
+  "came_true": 55,
+  "stated": 0.4271,
+  "rows": null
+ },
+ "leans": {
+  "settled": 169,
+  "came_true": 87,
+  "stated": 0.514
+ }
+}
