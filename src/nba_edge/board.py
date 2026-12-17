@@ -115,12 +115,13 @@ def consensus_lines(rows) -> list[dict]:
     return out
 
 
-def latest_pick_rows(con, game_id: str) -> list:
+def latest_pick_rows(con, game_id: str, as_of: str | None = None) -> list:
     return con.execute("""SELECT s.* FROM odds_snapshots s
                           JOIN (SELECT bookmaker, MAX(fetched_utc) f FROM odds_snapshots
-                                WHERE game_id = ? AND snapshot_type = 'pick' GROUP BY bookmaker) l
+                                WHERE game_id = ? AND snapshot_type = 'pick' AND fetched_utc <= ? GROUP BY bookmaker) l
                             ON l.bookmaker = s.bookmaker AND l.f = s.fetched_utc
-                          WHERE s.game_id = ? AND s.snapshot_type = 'pick'""", (game_id, game_id)).fetchall()
+                          WHERE s.game_id = ? AND s.snapshot_type = 'pick'""",
+                       (game_id, as_of or "9999", game_id)).fetchall()
 
 
 # ---------------------------------------------------------------- board
@@ -134,11 +135,11 @@ def league_averages(tg: pd.DataFrame, before: str, days: int = 30) -> tuple[floa
     return float((100 * t["pts_allowed"] / t["opp_poss"]).mean()), float(t["poss"].mean())
 
 
-def injury_context(con, game, pg: pd.DataFrame) -> tuple[dict[int, str], dict[str, list[str]]]:
+def injury_context(con, game, pg: pd.DataFrame, as_of: str | None = None) -> tuple[dict[int, str], dict[str, list[str]]]:
     """Latest injury report for the game's date: each player's status, and the regular rotation players
     (20+ minutes a game this season, played in one of the team's last 5 games) listed Out or Doubtful."""
-    t = con.execute("SELECT MAX(report_time_utc) FROM injuries WHERE game_date_us = ?",
-                    (game["game_date_us"],)).fetchone()[0]
+    t = con.execute("SELECT MAX(report_time_utc) FROM injuries WHERE game_date_us = ? AND fetched_utc <= ?",
+                    (game["game_date_us"], as_of or "9999")).fetchone()[0]
     if t is None:
         return {}, {}
     rows = con.execute("SELECT player_id, team, status FROM injuries WHERE report_time_utc = ? AND game_date_us = ?",
@@ -230,10 +231,10 @@ def write_game_board(con, game, now: datetime, pg, tg, model, roster) -> dict | 
                        (game["game_id"],)).fetchone()[0]
     if last is None or last < iso(now - timedelta(minutes=MAX_AGE)):
         return None
-    lines = consensus_lines(latest_pick_rows(con, game["game_id"]))
+    lines = consensus_lines(latest_pick_rows(con, game["game_id"], iso(now)))
     if not lines:
         return None
-    rows = predict_game(dict(game), lines, pg, tg, model, roster, injury_context(con, game, pg))
+    rows = predict_game(dict(game), lines, pg, tg, model, roster, injury_context(con, game, pg, iso(now)))
     board = {"game_id": game["game_id"], "game_date_us": game["game_date_us"], "tip_utc": game["tip_utc"],
              "matchup": f"{game['away']} @ {game['home']}", "written_utc": iso(now),
              "model_version": f"{VERSION.split()[0]} ({CURRENT} walk-forward)", "rows": rows,
