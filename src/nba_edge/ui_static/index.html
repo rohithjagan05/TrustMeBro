@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NBA Edge</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23e8743b'/><path d='M2 16h28M16 2v28M6 6c6 6 6 14 0 20M26 6c-6 6-6 14 0 20' stroke='%23222' stroke-width='1.6' fill='none'/></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand" aria-label="NBA Edge">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="brand-name">NBA Edge</span>
+      <span class="brand-sub">Player points picks</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" data-tab="today" aria-selected="true">Today</button>
+      <button role="tab" data-tab="games" aria-selected="false">Games</button>
+      <button role="tab" data-tab="record" aria-selected="false">Track record</button>
+      <button role="tab" data-tab="ledgers" aria-selected="false">Ledgers</button>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" id="help-btn" aria-label="How the numbers work" title="How the numbers work">?</button>
+      <button class="icon-btn" id="theme-btn" aria-label="Switch light or dark theme" title="Theme">◐</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="datebar" id="datebar" hidden>
+    <button class="icon-btn" id="prev-day" aria-label="Previous game day">‹</button>
+    <div class="date-label">
+      <span class="date-main" id="date-main"></span>
+      <span class="date-sub" id="date-sub"></span>
+    </div>
+    <button class="icon-btn" id="next-day" aria-label="Next game day">›</button>
+    <button class="chip ghost" id="today-btn">Today</button>
+    <span class="spacer"></span>
+    <span class="updated" id="updated" aria-live="polite"></span>
+    <button class="icon-btn" id="refresh-btn" aria-label="Refresh now" title="Refresh">↻</button>
+  </div>
+
+  <section id="view" aria-live="polite"></section>
+</main>
+
+<dialog id="help" aria-labelledby="help-title">
+  <form method="dialog" class="dialog">
+    <h2 id="help-title">How the numbers work</h2>
+    <p><strong>Every confidence starts from the bookmakers' line.</strong> In testing, their line was the most accurate
+      single number we found, more accurate than our model alone. The model only supplies the shape around it: how
+      likely 15+, 20+ or 25+ points are once the line is known.</p>
+    <p><strong>Does a 85% pick really hit 85% of the time?</strong> On 2,877 picks from this season's real lines, picks
+      stated at 86.5% on average came true 87.5% of the time. The Track record tab keeps checking this on live games.</p>
+    <p><strong>Why are leans on the bookmakers' lines only 50–55%?</strong> Bookmakers set those lines to be near coin
+      flips. A lean tells you which way the line tilts, not a sure thing.</p>
+    <p><strong>Not betting advice.</strong> These are predictions to follow. In testing, the model did not beat the
+      bookmakers' prices, so a high-confidence pick is likely, not profitable.</p>
+    <p class="muted">Times are shown in IST. Games are grouped by US game date. Picks for each game appear 60–90 minutes
+      before its tip-off, when the bookmakers' lines are fetched.</p>
+    <div class="dialog-actions"><button class="btn" value="close">Got it</button></div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

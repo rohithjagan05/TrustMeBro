@@ -116,8 +116,8 @@ def reasons(r: dict, threshold: float, over: bool = True) -> tuple[list[str], li
 
 # ---------------------------------------------------------------- digest
 
-def candidates(boards: list[dict]) -> tuple[list[dict], list[dict]]:
-    """(milestone picks, line leans), each sorted most likely first."""
+def candidates(boards: list[dict], per_game: int | None = PER_GAME) -> tuple[list[dict], list[dict]]:
+    """(milestone picks, line leans), each sorted most likely first; milestones capped per game unless None."""
     ms, leans = [], []
     for b in boards:
         for r in b["rows"]:
@@ -136,14 +136,15 @@ def candidates(boards: list[dict]) -> tuple[list[dict], list[dict]]:
             side = "Over" if p >= 0.5 else "Under"
             leans.append({**base, "pick": f"{r['player_name']} {side} {r['line']}", "side": side,
                           "p": max(p, 1 - p), "model_agrees": (r["p_over"] >= 0.5) == (side == "Over")})
-    cap = lambda xs: _per_game(sorted(xs, key=lambda x: (-x["p"], -x.get("threshold", 0))))
-    return cap(ms), sorted(leans, key=lambda x: -x["p"])
+    srt = sorted(ms, key=lambda x: (-x["p"], -x.get("threshold", 0)))
+    cap = lambda xs: _per_game(xs, per_game) if per_game else xs
+    return cap(srt), sorted(leans, key=lambda x: -x["p"])
 
 
-def _per_game(xs: list[dict]) -> list[dict]:
+def _per_game(xs: list[dict], k: int = PER_GAME) -> list[dict]:
     n, out = {}, []
     for x in xs:
-        if n.get(x["game_id"], 0) < PER_GAME:
+        if n.get(x["game_id"], 0) < k:
             n[x["game_id"]] = n.get(x["game_id"], 0) + 1
             out.append(x)
     return out
