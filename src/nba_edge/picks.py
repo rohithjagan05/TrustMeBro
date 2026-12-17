@@ -70,6 +70,8 @@ def level(p: float) -> str:
         return "medium"
     if p >= 0.50:
         return "moderate"
+    if p >= 0.40:
+        return "toss-up"
     return "long shot"
 
 
