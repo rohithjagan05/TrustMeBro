@@ -6,7 +6,11 @@ everything is encrypted with STATE_KEY (Fernet, AES-128 + HMAC), a secret the ow
 repository's Actions secrets. Raw downloads (FR-01) are archived, encrypted, to a monthly "raw-YYYY-MM" release
 on settle runs. The first state comes from the owner's computer through the "state-seed" branch.
 
-Usage: python -m nba_edge.cloud pull | push [--archive-raw] | seed
+Each run also checks both odds keys with free calls (check-keys) and works out for itself which job groups
+are due (groups), so a late or skipped GitHub timer never loses a settle run: GitHub's scheduled runs can be
+delayed for hours or dropped (seen 18 Dec 2026: 2 of about 20 ran).
+
+Usage: python -m nba_edge.cloud pull | push [--archive-raw] | seed | check-keys | groups [pick|settle] | settled
 """
 from __future__ import annotations
 
@@ -29,6 +33,7 @@ API = "https://api.github.com"
 KEEP_STATES = 3
 SEED_BRANCH = "state-seed"
 SEED_FILE = "state.tar.gz.enc"
+RUNS = DATA / "cloud_runs.json"             # when the last settle group finished in the cloud
 
 
 def _fernet():
@@ -144,6 +149,61 @@ def seed(out: Path) -> None:
     print(f"{out} ({out.stat().st_size / 1e6:.0f} MB, encrypted)")
 
 
+# ---------------------------------------------------------------- keys and due groups
+
+def check_keys() -> list[str]:
+    """Check both odds keys with calls that cost nothing (The Odds API /sports: 0 credits, measured 18 Dec 2026;
+    OddsPapi /account is not counted). Prints GitHub annotations; never prints a key. Returns the problems."""
+    checks = [("ODDS_API_KEY", "https://api.the-odds-api.com/v4/sports"),
+              ("ODDSPAPI_KEY", CFG["oddspapi"]["base_url"] + "/account")]
+    problems = []
+    for name, url in checks:
+        key = (get_secret(name) or "").strip()
+        if not key:
+            problems.append(f"{name} is not set")
+            continue
+        try:
+            code = requests.get(url, params={"apiKey": key}, timeout=30).status_code
+        except requests.RequestException as exc:
+            print(f"::warning::{name}: could not reach the service ({type(exc).__name__}); not checked")
+            continue
+        if code in (401, 403):
+            problems.append(f"{name} was rejected (HTTP {code}). Re-enter it in Settings > Secrets and variables > "
+                            "Actions: only the value after '=' in .env, no quotes or spaces")
+        else:
+            print(f"{name}: accepted (HTTP {code})")
+    for p in problems:
+        print(f"::error title=Odds key problem::{p}")
+    return problems
+
+
+def settle_slots(now: datetime) -> list[datetime]:
+    out = []
+    for day in (now.date().toordinal() - 1, now.date().toordinal()):
+        d = datetime.fromordinal(day).replace(tzinfo=timezone.utc)
+        for hm in CFG["cloud"]["settle_utc"]:
+            h, m = map(int, hm.split(":"))
+            out.append(d.replace(hour=h, minute=m))
+    return sorted(t for t in out if t <= now)
+
+
+def due_groups(now: datetime, forced: str = "") -> list[str]:
+    """Settle when a settle time has passed since the last cloud settle; pick on every run. 'pick' or 'settle'
+    forces that group alone (manual runs)."""
+    if forced in ("pick", "settle"):
+        return [forced]
+    import json
+    last = json.loads(RUNS.read_text(encoding="utf-8")).get("last_settle_utc") if RUNS.exists() else None
+    slots = settle_slots(now)
+    due = bool(slots) and (last is None or datetime.fromisoformat(last) < slots[-1])
+    return ["settle", "pick"] if due else ["pick"]
+
+
+def mark_settled(now: datetime) -> None:
+    import json
+    RUNS.write_text(json.dumps({"last_settle_utc": now.isoformat()}), encoding="utf-8")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "pull":
@@ -152,5 +212,11 @@ if __name__ == "__main__":
         push(archive_raw="--archive-raw" in sys.argv)
     elif cmd == "seed":
         seed(Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / SEED_FILE)
+    elif cmd == "check-keys":
+        check_keys()
+    elif cmd == "groups":
+        print(" ".join(due_groups(datetime.now(timezone.utc), sys.argv[2] if len(sys.argv) > 2 else "")))
+    elif cmd == "settled":
+        mark_settled(datetime.now(timezone.utc))
     else:
         raise SystemExit(__doc__)

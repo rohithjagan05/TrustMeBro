@@ -31,6 +31,9 @@ monthly_requests = 250
 closing_bookmakers = ["draftkings", "fanduel", "pinnacle"]   # max 3 per historical-odds call
 min_wait_seconds = { default = 0.5, odds = 0.25, historical_odds = 3.0 }
 
+[cloud]                             # GitHub Actions runs (D2, owner decision 18 Dec 2026)
+settle_utc = ["07:20", "14:20"]      # results and settlement: 12:50 and 19:50 IST
+
 [early]                             # FR-16 early picks the evening before (owner, 17 Dec 2026)
 hours_before_first_tip = 9          # first try: 9 h before the date's first tip-off (about 20:30 IST for 00:00 UTC tips)
 retry_after_hours = 3               # one more try if some games had no lines yet

@@ -78,3 +78,47 @@ def test_d2_current_season_keeps_nba_rows_and_adds_only_later_espn_games(tmp_pat
     nba = pd.DataFrame([{**{c: 0 for c in espn.COLS}, "GAME_ID": "22600001", "PLAYER_ID": 1, "PTS": 20}])
     out = espn.current_season_raw(nba)
     assert sorted(zip(out["GAME_ID"].astype(str).str.zfill(10), out["PTS"])) == [("0022600001", 20), ("0022600002", 12)]
+
+
+# ---------------------------------------------------------------- 18 Dec 2026: late timers and pasted keys
+
+from datetime import datetime, timezone
+
+from nba_edge import config
+
+
+def _utc(s):
+    return datetime.fromisoformat(s).replace(tzinfo=timezone.utc)
+
+
+def test_nfr02_settle_runs_whenever_a_settle_time_passed_since_the_last(tmp_path, monkeypatch):
+    monkeypatch.setattr(cloud, "RUNS", tmp_path / "cloud_runs.json")
+    assert cloud.due_groups(_utc("2026-12-18T18:56:00")) == ["settle", "pick"]      # never settled: settle
+    cloud.mark_settled(_utc("2026-12-18T18:57:00"))
+    assert cloud.due_groups(_utc("2026-12-18T23:05:00")) == ["pick"]                # 14:20 already covered
+    assert cloud.due_groups(_utc("2026-12-19T07:19:00")) == ["pick"]
+    assert cloud.due_groups(_utc("2026-12-19T11:40:00")) == ["settle", "pick"]      # 07:20 timer ran 4 h late
+    assert cloud.due_groups(_utc("2026-12-19T11:40:00"), "pick") == ["pick"]        # manual choice wins
+
+
+@pytest.mark.parametrize("pasted", ["FAKEKEY123", " FAKEKEY123\n", '"FAKEKEY123"', "'FAKEKEY123'",
+                                    "ODDSPAPI_KEY=FAKEKEY123", 'ODDSPAPI_KEY="FAKEKEY123"\n'])
+def test_nfr02_secret_survives_spaces_quotes_and_the_whole_env_line(pasted, monkeypatch):
+    monkeypatch.setenv("ODDSPAPI_KEY", pasted)
+    assert config.get_secret("ODDSPAPI_KEY") == "FAKEKEY123"
+
+
+def test_nfr02_key_check_names_a_rejected_key_without_printing_it(monkeypatch, capsys):
+    monkeypatch.setenv("ODDS_API_KEY", "FAKE-odds-key")
+    monkeypatch.setenv("ODDSPAPI_KEY", "FAKE-papi-key")
+
+    class R:
+        def __init__(self, code):
+            self.status_code = code
+
+    monkeypatch.setattr(cloud.requests, "get",
+                        lambda url, params, timeout: R(200 if "the-odds-api" in url else 401))
+    problems = cloud.check_keys()
+    out = capsys.readouterr().out
+    assert len(problems) == 1 and "ODDSPAPI_KEY was rejected (HTTP 401)" in problems[0]
+    assert "::error" in out and "FAKE-papi-key" not in out and "FAKE-odds-key" not in out

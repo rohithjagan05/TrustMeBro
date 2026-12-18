@@ -576,7 +576,11 @@ def job_early_odds(con, now: datetime | None = None) -> None:
     acct = api.call("account", {})
     used = acct.json()["subscriptions"][0]["request_count"] if acct.status_code == 200 else None
     books = oc["closing_bookmakers"]
-    if used is None or used + len(books) > ec["request_budget"]:
+    if used is None:
+        log("early-odds", "error", f"OddsPapi account check failed (HTTP {acct.status_code}; 401 = key rejected): "
+                                   "no early odds, tries not used")
+        return
+    if used + len(books) > ec["request_budget"]:
         log("early-odds", "gap", f"OddsPapi requests used {used}; early budget {ec['request_budget']}: "
                                  "no early odds (NFR-04)")
         return
