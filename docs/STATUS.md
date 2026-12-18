@@ -1,12 +1,14 @@
 # NBA Edge: status
 
-Last updated: 17 Dec 2026
+Last updated: 18 Dec 2026
 
 Status values: `todo`, `doing`, `waiting` (needs real game days or an owner decision), `passed` (evidence recorded below), `skipped` (allowed only where the spec says so).
 
 ## Current position
 
 - **Phase:** 3 started (owner OK 17 Dec 2026), paused for the 17 Dec spec update (FR-14, FR-15, trend inputs, more stat types). Phases 1 and 2 exit checks: waiting on real game days.
+- **Cloud (D2):** live since 18 Dec 2026 14:27 IST. First GitHub Actions run green, site https://rohithjagan05.github.io/TrustMeBro/ serving data, encrypted state saved in release `state`. Laptop tasks 'NBA Edge pick' and 'NBA Edge settle' disabled at cut-over (laptop data is now an older copy). Still to do: delete remote branch `probe-cloud`.
+- **Waiting on owner:** approval of the FR-18 (split and combination ledger, 9 fixed strategies, train Jan-Jun 2026, test Oct-Dec 2026 once) and FR-19 (rebounds, assists, threes) proposals given in chat on 18 Dec 2026. Probe `probes/probe_oddspapi_ladder_history.py`: free historical-odds returns DraftKings and FanDuel points ladders with pre-tip timestamps (game 0022601230: DK 15 players, 145 marks; FD 15 players, 83 marks); request count unchanged (32 before and after).
 - **Blocked on:** nothing. Owner approved the Phase 3 plan on 17 Dec 2026 (trend testing, FR-14, FR-15 game by game, free data only).
 
 ## Owner decisions
