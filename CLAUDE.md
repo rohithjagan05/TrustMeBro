@@ -20,8 +20,8 @@ Before every task, read these two files in full:
 
 - Virtual money only. No bet placement, no bookmaker accounts.
 - Free data tiers only, unless the owner approves a cost.
-- Runs on the owner's Windows computer.
-- API keys live only in `.env`, which the owner fills in. Never print, log or commit them.
+- Runs in GitHub Actions on the owner's repository (owner decision 18 Dec 2026); the owner's Windows computer stays a fallback.
+- API keys live only in `.env` and in the repository's encrypted GitHub Actions secrets, both filled in by the owner. Never print, log or commit them.
 - Ask before installing system software, pushing to GitHub or scheduling jobs.
 
 ## Environment

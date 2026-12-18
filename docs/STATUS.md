@@ -14,7 +14,7 @@ Status values: `todo`, `doing`, `waiting` (needs real game days or an owner deci
 | # | Decision | Status | Answer |
 | --- | --- | --- | --- |
 | D1 | Paid odds data or free tier only? | decided 17 Dec 2026 | Free only. No paid data; other stats checked after games only. |
-| D2 | Where the daily job runs | decided 17 Dec 2026 | Owner's computer, for now |
+| D2 | Where the daily job runs | decided 18 Dec 2026 | GitHub Actions (free, public repo), so it runs with the laptop off; app published on GitHub Pages. Keys in encrypted Actions secrets, added by the owner. Was: owner's computer (17 Dec). |
 | D3 | Accept the starting risk limits and the 500-bet review point? | open | |
 | D4 | Spec issues I1–I18 in `docs/SPEC_ISSUES.md` | partly decided | I1: plan A approved 17 Dec 2026 (spec change-log row added). I4: picks 60–90 min before tip-off, with fallbacks (owner, 17 Dec 2026). Others open. |
 
