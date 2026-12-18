@@ -26,6 +26,9 @@ def fetch_season(season: str, refresh: bool = False) -> pd.DataFrame:
 
     HIST.mkdir(parents=True, exist_ok=True)
     path = HIST / f"raw_{season}.csv.gz"
+    from . import espn
+    if season == CURRENT and espn.enabled():      # cloud: last nba_api download + ESPN rows for later games
+        return espn.current_season_raw(pd.read_csv(path, dtype={"GAME_ID": str}) if path.exists() else None)
     if path.exists() and not (refresh and season == CURRENT):
         return pd.read_csv(path, dtype={"GAME_ID": str})
     g = leaguegamelog.LeagueGameLog(season=season, season_type_all_star="Regular Season",

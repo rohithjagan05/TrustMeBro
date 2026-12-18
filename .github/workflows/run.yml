@@ -1,0 +1,85 @@
+# NBA Edge scheduled runs (D2, owner decision 18 Dec 2026): the product works with the owner's laptop off.
+# pick: every 30 min (early picks the evening before, pick-time odds, boards, ledgers, phone message).
+# settle: 07:20 and 14:20 UTC (12:50 and 19:50 IST): results, settlement, closing lines, history, backup of raw data.
+# Secrets (added by the owner in Settings > Secrets and variables > Actions): STATE_KEY, ODDS_API_KEY, ODDSPAPI_KEY,
+# optional TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. Without STATE_KEY every run stops at the first step.
+name: run
+on:
+  schedule:
+    - cron: "5,35 * * * *"
+    - cron: "20 7,14 * * *"
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Which jobs to run
+        type: choice
+        options: [pick, settle]
+        default: pick
+permissions:
+  contents: write     # releases that hold the encrypted state
+  pages: write
+  id-token: write
+concurrency:
+  group: nba-edge
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      NBA_EDGE_NBA_SOURCE: espn
+      STATE_KEY: ${{ secrets.STATE_KEY }}
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+      ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GITHUB_TOKEN: ${{ github.token }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Check the secrets are in place
+        id: ready
+        run: |
+          if [ -z "$STATE_KEY" ]; then echo "::warning::STATE_KEY is not set yet, so nothing runs"; echo "ok=no" >> "$GITHUB_OUTPUT";
+          else echo "ok=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'yes'
+      - uses: actions/setup-python@v5
+        if: steps.ready.outputs.ok == 'yes'
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        if: steps.ready.outputs.ok == 'yes'
+        run: pip install -r requirements.txt && pip install -e .
+      - name: Restore the encrypted working data
+        id: pull
+        if: steps.ready.outputs.ok == 'yes'
+        run: python -m nba_edge.cloud pull
+      - name: Choose the jobs
+        id: group
+        if: steps.pull.outcome == 'success'
+        run: |
+          G="pick"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then G="${{ inputs.group }}"; fi
+          if [ "${{ github.event.schedule }}" = "20 7,14 * * *" ]; then G="settle"; fi
+          echo "group=$G" >> "$GITHUB_OUTPUT"; echo "Running: $G"
+      - name: Run the jobs
+        if: steps.pull.outcome == 'success'
+        run: python -m nba_edge.logger ${{ steps.group.outputs.group }}
+      - name: Save the encrypted working data
+        if: always() && steps.pull.outcome == 'success'
+        run: python -m nba_edge.cloud push ${{ steps.group.outputs.group == 'settle' && '--archive-raw' || '' }}
+      - name: Build the website
+        if: always() && steps.pull.outcome == 'success'
+        run: python -m nba_edge.static_site site
+      - uses: actions/upload-pages-artifact@v3
+        if: always() && steps.pull.outcome == 'success'
+        with:
+          path: site
+      - name: Publish the website
+        id: deploy
+        if: always() && steps.pull.outcome == 'success'
+        uses: actions/deploy-pages@v4

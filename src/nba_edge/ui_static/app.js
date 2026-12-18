@@ -27,8 +27,17 @@ const state = {
 };
 if (!MODE_NAME[state.filters.mode]) state.filters.mode = "safe";
 
+// On the public website (D2) the same answers are static files written after every cloud run.
+function staticPath(path) {
+  const u = new URL(path, "http://x"), q = Object.fromEntries(u.searchParams);
+  if (u.pathname === "/api/day") return `api/day/${q.date}.json`;
+  if (u.pathname === "/api/board") return `api/board/${q.date}/${q.game}.json`;
+  return `api/${u.pathname.split("/").pop()}.json`;
+}
 async function api(path) {
+  if (window.NBA_STATIC) path = staticPath(path);
   const r = await fetch(path, { cache: "no-store" });
+  if (window.NBA_STATIC && r.status === 404) throw new Error("not published yet");
   const j = await r.json();
   if (!r.ok || j.error) throw new Error(j.error || r.statusText);
   return j;
@@ -253,7 +262,7 @@ function gamesStrip() {
     const [away, home] = g.matchup.split(" @ ");
     const dot = g.state === "live" ? "live" : g.state === "final" ? "done" : g.stage === "early" ? "early" : g.board ? "final" : "";
     const sub = g.state === "live" ? "Live" : g.state === "final" ? "Final"
-      : g.has_picks ? (g.stage === "early" ? "Early picks" : "Final picks") : g.board ? "Board only" : `Final ~<span class="mono">${esc(hhmm(g.picks_from_ist))}</span>`;
+      : g.has_picks ? (g.stage === "early" ? "Early picks" : "Final picks") : g.board ? "Board only" : nextDue(g);
     return `<button class="game rise" style="--i:${i}" data-game="${g.game_id}" aria-pressed="${state.game === g.game_id}"
       aria-label="${esc(g.matchup)}, tip ${esc(g.tip_ist)} IST">
       <span class="m">${esc(away)}<i>@</i>${esc(home)}</span>
@@ -261,6 +270,12 @@ function gamesStrip() {
   }).join("")}</div>`;
 }
 
+function nextDue(g) {                 // what arrives next for a game with no picks yet: early picks, then final
+  const d = state.day, first = Math.min(...d.games.map((x) => Date.parse(x.tip_utc)));
+  const early = d.early_from_hours ? first - d.early_from_hours * 3600e3 : null;
+  return early && Date.now() < early ? `Early ~<span class="mono">${esc(hhmm(istTime(early)))}</span>`
+    : `Final ~<span class="mono">${esc(hhmm(g.picks_from_ist))}</span>`;
+}
 function filtered() {
   const f = state.filters, q = f.q.trim().toLowerCase();
   return state.day.picks.filter((p) =>

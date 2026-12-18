@@ -752,6 +752,9 @@ def main(argv=None) -> None:
     ap.add_argument("--window", type=int, help="pick-odds: minutes ahead to look (default from config)")
     args = ap.parse_args(argv)
     con = dbmod.connect()
+    from . import espn
+    if espn.enabled():   # cloud (D2): the NBA's own servers refuse GitHub's, so schedule and results come from ESPN
+        JOBS.update({"schedule": espn.job_schedule, "results": espn.job_results})
     for name in GROUPS.get(args.job, [args.job]):
         try:
             if name == "pick-odds" and args.window:

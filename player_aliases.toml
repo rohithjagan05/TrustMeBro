@@ -3,4 +3,5 @@
 [aliases]
 "Alexandre Sarr" = 1642259   # OddsPapi; nba_api lists "Alex Sarr" (WAS). Checked 17 Dec 2026.
 "Yang, Hansen" = 1642905     # Injury report writes the family name first; nba_api "Yang Hansen" (POR). Checked 17 Dec 2026.
+"Yang Hansen" = 1642905       # ESPN box score (family name first); NBA "Hansen Yang" (POR), same ID as above. Checked 18 Dec 2026.
 "Ron Holland" = 1641842      # OddsPapi; nba_api "Ronald Holland II" (DET). Checked 17 Dec 2026.

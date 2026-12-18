@@ -16,3 +16,7 @@ data/
 
 # Build output from the editable install
 *.egg-info/
+
+# Built website and the encrypted cloud seed (D2)
+/site/
+/state.tar.gz.enc
