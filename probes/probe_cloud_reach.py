@@ -72,7 +72,20 @@ def oddspapi():
     return r.status_code in (200, 401, 403), f"HTTP {r.status_code} (no key sent)"
 
 
-for name, fn in [("cdn schedule", cdn_schedule), ("cdn boxscore", cdn_box), ("injury report page", injury_page),
+def espn_scoreboard():
+    r = requests.get("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
+                     params={"dates": "20261217"}, timeout=30)
+    return r.ok and len(r.json().get("events", [])) == 3, f"HTTP {r.status_code}, {len(r.json().get('events', []))} games"
+
+
+def espn_summary():
+    r = requests.get("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary",
+                     params={"event": "401910131"}, timeout=30)
+    n = sum(len(s["athletes"]) for t in r.json()["boxscore"]["players"] for s in t["statistics"])
+    return r.ok and n > 0, f"HTTP {r.status_code}, {n} player rows"
+
+
+for name, fn in [("ESPN scoreboard", espn_scoreboard), ("ESPN box score", espn_summary), ("cdn schedule", cdn_schedule), ("cdn boxscore", cdn_box), ("injury report page", injury_page),
                  ("The Odds API", odds_api), ("OddsPapi", oddspapi), ("nba_api schedule", nba_api_schedule),
                  ("nba_api boxscore", nba_api_box), ("nba_api game log", nba_api_gamelog)]:
     check(name, fn)
