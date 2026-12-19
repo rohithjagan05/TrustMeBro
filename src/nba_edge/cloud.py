@@ -10,7 +10,11 @@ Each run also checks both odds keys with free calls (check-keys) and works out f
 are due (groups), so a late or skipped GitHub timer never loses a settle run: GitHub's scheduled runs can be
 delayed for hours or dropped (seen 18 Dec 2026: 2 of about 20 ran).
 
+Waking up: GitHub's own timer ran only every 3-4 hours on 18-19 Dec 2026, so each run also works out when the
+next job is due (next-due) and the workflow's wait job sleeps until then and starts the next run itself.
+
 Usage: python -m nba_edge.cloud pull | push [--archive-raw] | seed | check-keys | groups [pick|settle] | settled
+       | next-due
 """
 from __future__ import annotations
 
@@ -33,6 +37,7 @@ API = "https://api.github.com"
 KEEP_STATES = 3
 SEED_BRANCH = "state-seed"
 SEED_FILE = "state.tar.gz.enc"
+RETRY_MIN = 15                              # pick window already open: try again after this
 RUNS = DATA / "cloud_runs.json"             # when the last settle group finished in the cloud
 
 
@@ -199,6 +204,55 @@ def due_groups(now: datetime, forced: str = "") -> list[str]:
     return ["settle", "pick"] if due else ["pick"]
 
 
+def next_due(con, now: datetime) -> datetime:
+    """The next moment a run has work: a settle time, a date's early-picks try, or a game's final-pick window
+    (aimed 85 minutes before tip-off, inside the 60-90 minute window)."""
+    import json
+    from datetime import timedelta
+
+    ec, pick_min = CFG["early"], CFG["odds_api"]["pick_window_minutes"]
+    soon = now + timedelta(minutes=1)
+    times = []
+    for day in (0, 1):
+        d = datetime.fromordinal(now.date().toordinal() + day).replace(tzinfo=timezone.utc)
+        for hm in CFG["cloud"]["settle_utc"]:
+            h, m = map(int, hm.split(":"))
+            times.append(d.replace(hour=h, minute=m))
+    games = con.execute("""SELECT g.game_id, g.game_date_us, g.tip_utc,
+                                  EXISTS (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id
+                                          AND s.snapshot_type = 'pick') AS has_pick,
+                                  EXISTS (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id
+                                          AND s.snapshot_type IN ('early', 'pick')) AS has_early
+                           FROM games g WHERE g.status = 1 AND g.tip_utc > ? AND g.tip_utc <= ?""",
+                        (now.isoformat().replace("+00:00", "Z"),
+                         (now + timedelta(hours=40)).isoformat().replace("+00:00", "Z"))).fetchall()
+    first: dict[str, datetime] = {}
+    early_missing: set[str] = set()
+    for g in games:
+        tip = datetime.fromisoformat(g["tip_utc"].replace("Z", "+00:00"))
+        first[g["game_date_us"]] = min(first.get(g["game_date_us"], tip), tip)
+        if not g["has_pick"]:
+            aim = tip - timedelta(minutes=pick_min - 5)
+            if aim >= soon:
+                times.append(aim)
+            elif tip > now + timedelta(minutes=RETRY_MIN + 10):  # window open and this run just tried: retry later
+                times.append(now + timedelta(minutes=RETRY_MIN))
+        if not g["has_early"]:
+            early_missing.add(g["game_date_us"])
+    state_file = DATA / "early_state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
+    for d in early_missing:
+        tries = state.get(d, [])
+        if len(tries) >= ec["max_tries_per_date"]:
+            continue
+        t = first[d] - timedelta(hours=ec["hours_before_first_tip"])
+        if tries:
+            t = max(t, datetime.fromisoformat(tries[-1].replace("Z", "+00:00")) + timedelta(hours=ec["retry_after_hours"]))
+        times.append(t)
+    future = [t for t in times if t >= soon]
+    return min(future) if future else now + timedelta(hours=CFG["cloud"]["max_wait_hours"])
+
+
 def mark_settled(now: datetime) -> None:
     import json
     RUNS.write_text(json.dumps({"last_settle_utc": now.isoformat()}), encoding="utf-8")
@@ -216,6 +270,13 @@ if __name__ == "__main__":
         check_keys()
     elif cmd == "groups":
         print(" ".join(due_groups(datetime.now(timezone.utc), sys.argv[2] if len(sys.argv) > 2 else "")))
+    elif cmd == "next-due":
+        from datetime import timedelta
+
+        from .db import connect
+        now = datetime.now(timezone.utc)
+        due = min(next_due(connect(), now), now + timedelta(hours=CFG["cloud"]["max_wait_hours"]))
+        print(due.strftime("%Y-%m-%dT%H:%M:%SZ"))
     elif cmd == "settled":
         mark_settled(datetime.now(timezone.utc))
     else:

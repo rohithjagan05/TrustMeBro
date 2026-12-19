@@ -19,13 +19,16 @@ permissions:
   contents: write     # releases that hold the encrypted state
   pages: write
   id-token: write
-concurrency:
-  group: nba-edge
-  cancel-in-progress: false
+  actions: write      # the wait job starts the next run (GitHub's own timer ran only every 3-4 h, 18-19 Dec 2026)
 jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    concurrency:
+      group: nba-edge
+      cancel-in-progress: false
+    outputs:
+      next_due: ${{ steps.due.outputs.next_due }}
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -78,6 +81,10 @@ jobs:
             python -m nba_edge.logger "$G"
             if [ "$G" = "settle" ]; then python -m nba_edge.cloud settled; fi
           done
+      - name: Work out when the next job is due
+        id: due
+        if: always() && steps.pull.outcome == 'success'
+        run: echo "next_due=$(python -m nba_edge.cloud next-due)" >> "$GITHUB_OUTPUT"
       - name: Save the encrypted working data
         if: always() && steps.pull.outcome == 'success'
         run: python -m nba_edge.cloud push ${{ steps.group.outputs.archive }}
@@ -92,3 +99,28 @@ jobs:
         id: deploy
         if: always() && steps.pull.outcome == 'success'
         uses: actions/deploy-pages@v4
+
+  # Waits until the next job is due (at most 5 h), then starts the next run, so the product does not depend on
+  # GitHub's timer. Only one wait job exists at a time: a newer one cancels the older. If a run fails before
+  # working out the time, the timer above starts the chain again.
+  wait:
+    needs: run
+    if: always() && needs.run.outputs.next_due != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    concurrency:
+      group: nba-edge-wait
+      cancel-in-progress: true
+    steps:
+      - name: Sleep until ${{ needs.run.outputs.next_due }} (UTC)
+        run: |
+          WAIT=$(( $(date -d "${{ needs.run.outputs.next_due }}" +%s) - $(date +%s) ))
+          [ "$WAIT" -gt 18000 ] && WAIT=18000
+          [ "$WAIT" -gt 0 ] && sleep "$WAIT" || true
+      - name: Start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/run.yml/dispatches" \
+            -d '{"ref":"main","inputs":{"group":"auto"}}'

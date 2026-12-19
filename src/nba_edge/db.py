@@ -96,13 +96,38 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     return con
 
 
+def _repair_references(con: sqlite3.Connection) -> None:
+    """Databases migrated on 18 Dec 2026 have picks tables whose snapshot reference points at the dropped table
+    'odds_snapshots_old', so every new pick failed. Point it back at odds_snapshots. Only the reference text in
+    the table definition changes; no row is touched, so the append-only hash chains are unchanged."""
+    bad = con.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%odds_snapshots_old%'"
+                      ).fetchall()
+    if not bad or con.execute("SELECT 1 FROM sqlite_master WHERE name = 'odds_snapshots_old'").fetchone():
+        return
+    ver = con.execute("PRAGMA schema_version").fetchone()[0]
+    con.execute("PRAGMA writable_schema = ON")
+    con.execute("""UPDATE sqlite_master SET sql = replace(replace(sql, 'REFERENCES "odds_snapshots_old"',
+                   'REFERENCES odds_snapshots'), 'REFERENCES odds_snapshots_old', 'REFERENCES odds_snapshots')
+                   WHERE type = 'table' AND sql LIKE '%odds_snapshots_old%'""")
+    con.execute(f"PRAGMA schema_version = {ver + 1}")
+    con.execute("PRAGMA writable_schema = OFF")
+    con.commit()
+    if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+        raise RuntimeError("database integrity check failed after repairing the picks reference")
+
+
 def _migrate(con: sqlite3.Connection) -> None:
     """Allow snapshot types added later ('backfill' 17 Dec 2026, 'early' 18 Dec 2026) in older databases."""
+    _repair_references(con)
     sql = con.execute("SELECT sql FROM sqlite_master WHERE name = 'odds_snapshots'").fetchone()[0]
     if "'early'" in sql:
         return
     con.execute("PRAGMA foreign_keys = OFF")
+    # legacy_alter_table: without it SQLite 3.26+ re-points other tables' references (picks.snapshot_id) to the
+    # renamed table, which is then dropped, and every later pick fails (found 19 Dec 2026).
+    con.execute("PRAGMA legacy_alter_table = ON")
     con.executescript("ALTER TABLE odds_snapshots RENAME TO odds_snapshots_old;" + SCHEMA +
                       "INSERT INTO odds_snapshots SELECT * FROM odds_snapshots_old; DROP TABLE odds_snapshots_old;")
+    con.execute("PRAGMA legacy_alter_table = OFF")
     con.execute("PRAGMA foreign_keys = ON")
     con.commit()

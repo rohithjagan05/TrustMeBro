@@ -122,3 +122,30 @@ def test_nfr02_key_check_names_a_rejected_key_without_printing_it(monkeypatch, c
     out = capsys.readouterr().out
     assert len(problems) == 1 and "ODDSPAPI_KEY was rejected (HTTP 401)" in problems[0]
     assert "::error" in out and "FAKE-papi-key" not in out and "FAKE-odds-key" not in out
+
+
+def _fake_games_db(tmp_path, games, picks=()):
+    from nba_edge.db import connect
+    con = connect(tmp_path / "FAKE.sqlite")
+    for gid, date, tip in games:
+        con.execute("INSERT INTO games (game_id, game_date_us, tip_utc, home, away, status, updated_utc) "
+                    "VALUES (?, ?, ?, 'AAA', 'BBB', 1, ?)", (gid, date, tip, tip))
+    con.commit()
+    return con
+
+
+def test_nfr02_next_run_wakes_for_early_picks_then_inside_the_pick_window(tmp_path, monkeypatch):
+    monkeypatch.setattr(cloud, "DATA", tmp_path)
+    con = _fake_games_db(tmp_path, [("FAKE1", "2099-01-01", "2099-01-02T00:00:00Z"),
+                                    ("FAKE2", "2099-01-01", "2099-01-02T02:30:00Z")])
+    # 13:30 UTC: the 14:20 settle comes first, then early picks at first tip - 9 h = 15:00
+    assert cloud.next_due(con, _utc("2099-01-01T13:30:00")) == _utc("2099-01-01T14:20:00")
+    assert cloud.next_due(con, _utc("2099-01-01T14:30:00")) == _utc("2099-01-01T15:00:00")
+    (tmp_path / "early_state.json").write_text(json.dumps({"2099-01-01": ["2099-01-01T15:00:00Z",
+                                                                          "2099-01-01T18:00:00Z"]}))
+    # tries used up: next is FAKE1's pick window, aimed 85 minutes before tip-off
+    assert cloud.next_due(con, _utc("2099-01-01T18:05:00")) == _utc("2099-01-01T22:35:00")
+    # window open and this run just tried: retry in 15 minutes, not every few minutes
+    assert cloud.next_due(con, _utc("2099-01-01T22:40:00")) == _utc("2099-01-01T22:55:00")
+    # too close to tip-off to retry: the next game's window
+    assert cloud.next_due(con, _utc("2099-01-01T23:40:00")) == _utc("2099-01-02T01:05:00")
