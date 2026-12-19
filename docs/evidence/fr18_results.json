@@ -1,0 +1,412 @@
+{
+ "rules": "docs/FR18_EVAL.md (frozen 19 Dec 2026, commit 1ae319d)",
+ "data": {
+  "lines": 5342,
+  "lines_with_model": 5302,
+  "lines_with_ladder": 5299,
+  "games_missing_ladder": []
+ },
+ "picks_by_mode": {
+  "balanced": {
+   "n": 3316,
+   "stated": 0.6741,
+   "actual": 0.6794,
+   "mean_price": 1.413,
+   "fair_odds": 1.491,
+   "mean_value": -0.052
+  },
+  "bold": {
+   "n": 4334,
+   "stated": 0.4685,
+   "actual": 0.4555,
+   "mean_price": 2.034,
+   "fair_odds": 2.149,
+   "mean_value": -0.0536
+  },
+  "safe": {
+   "n": 1395,
+   "stated": 0.8837,
+   "actual": 0.8961,
+   "mean_price": 1.079,
+   "fair_odds": 1.132,
+   "mean_value": -0.0472
+  }
+ },
+ "strategies": {
+  "S1": {
+   "name": "Safe flat",
+   "train": {
+    "bets": 224,
+    "game_days": 48,
+    "days_with_bets": 48,
+    "staked": 2240.0,
+    "profit": -23.84,
+    "roi": -0.0106,
+    "roi_ci95": [
+     -0.0427,
+     0.0205
+    ],
+    "hit_rate": 0.933,
+    "stated_chance": 0.909,
+    "mean_price": 1.061,
+    "worst_day": -9.5,
+    "max_drawdown": 33.83,
+    "windows_30_game_days_up": "10 of 19"
+   },
+   "test": {
+    "bets": 127,
+    "game_days": 26,
+    "days_with_bets": 26,
+    "staked": 1270.0,
+    "profit": -90.8,
+    "roi": -0.0715,
+    "roi_ci95": [
+     -0.1301,
+     -0.017
+    ],
+    "hit_rate": 0.8898,
+    "stated_chance": 0.9119,
+    "mean_price": 1.045,
+    "worst_day": -18.92,
+    "max_drawdown": 94.84,
+    "windows_30_game_days_up": "fewer than 30 game days"
+   }
+  },
+  "S2": {
+   "name": "Balanced flat",
+   "train": {
+    "bets": 230,
+    "game_days": 48,
+    "days_with_bets": 48,
+    "staked": 2300.0,
+    "profit": -192.4,
+    "roi": -0.0837,
+    "roi_ci95": [
+     -0.158,
+     -0.0109
+    ],
+    "hit_rate": 0.7261,
+    "stated_chance": 0.7531,
+    "mean_price": 1.272,
+    "worst_day": -36.64,
+    "max_drawdown": 199.5,
+    "windows_30_game_days_up": "0 of 19"
+   },
+   "test": {
+    "bets": 127,
+    "game_days": 26,
+    "days_with_bets": 26,
+    "staked": 1270.0,
+    "profit": 8.48,
+    "roi": 0.0067,
+    "roi_ci95": [
+     -0.0789,
+     0.0947
+    ],
+    "hit_rate": 0.7874,
+    "stated_chance": 0.7425,
+    "mean_price": 1.28,
+    "worst_day": -23.53,
+    "max_drawdown": 68.11,
+    "windows_30_game_days_up": "fewer than 30 game days"
+   }
+  },
+  "S3": {
+   "name": "Bold flat",
+   "train": {
+    "bets": 232,
+    "game_days": 48,
+    "days_with_bets": 48,
+    "staked": 2320.0,
+    "profit": 29.69,
+    "roi": 0.0128,
+    "roi_ci95": [
+     -0.0936,
+     0.1224
+    ],
+    "hit_rate": 0.5603,
+    "stated_chance": 0.5303,
+    "mean_price": 1.808,
+    "worst_day": -32.0,
+    "max_drawdown": 165.05,
+    "windows_30_game_days_up": "7 of 19"
+   },
+   "test": {
+    "bets": 127,
+    "game_days": 26,
+    "days_with_bets": 26,
+    "staked": 1270.0,
+    "profit": 46.72,
+    "roi": 0.0368,
+    "roi_ci95": [
+     -0.1151,
+     0.192
+    ],
+    "hit_rate": 0.5669,
+    "stated_chance": 0.5247,
+    "mean_price": 1.829,
+    "worst_day": -32.19,
+    "max_drawdown": 86.8,
+    "windows_30_game_days_up": "fewer than 30 game days"
+   }
+  },
+  "S4": {
+   "name": "Pick of the day",
+   "train": {
+    "bets": 48,
+    "game_days": 48,
+    "days_with_bets": 48,
+    "staked": 2400.0,
+    "profit": 26.95,
+    "roi": 0.0112,
+    "roi_ci95": [
+     -0.0599,
+     0.0614
+    ],
+    "hit_rate": 0.9583,
+    "stated_chance": 0.9256,
+    "mean_price": 1.055,
+    "worst_day": -50.0,
+    "max_drawdown": 78.0,
+    "windows_30_game_days_up": "18 of 19"
+   },
+   "test": {
+    "bets": 26,
+    "game_days": 26,
+    "days_with_bets": 26,
+    "staked": 1300.0,
+    "profit": -174.4,
+    "roi": -0.1342,
+    "roi_ci95": [
+     -0.2925,
+     -0.0105
+    ],
+    "hit_rate": 0.8462,
+    "stated_chance": 0.9299,
+    "mean_price": 1.025,
+    "worst_day": -50.0,
+    "max_drawdown": 175.9,
+    "windows_30_game_days_up": "fewer than 30 game days"
+   }
+  },
+  "S5": {
+   "name": "Fixed split 25/15/10",
+   "train": {
+    "bets": 425,
+    "game_days": 48,
+    "days_with_bets": 48,
+    "staked": 2308.0,
+    "profit": -7.01,
+    "roi": -0.003,
+    "roi_ci95": [
+     -0.0434,
+     0.0387
+    ],
+    "hit_rate": 0.7624,
+    "stated_chance": 0.7363,
+    "mean_price": 1.373,
+    "worst_day": -13.34,
+    "max_drawdown": 63.82,
+    "windows_30_game_days_up": "9 of 19"
+   },
+   "test": {
+    "bets": 234,
+    "game_days": 26,
+    "days_with_bets": 26,
+    "staked": 1248.0,
+    "profit": -73.06,
+    "roi": -0.0585,
+    "roi_ci95": [
+     -0.1264,
+     0.011
+    ],
+    "hit_rate": 0.7308,
+    "stated_chance": 0.7323,
+    "mean_price": 1.378,
+    "worst_day": -19.1,
+    "max_drawdown": 81.26,
+    "windows_30_game_days_up": "fewer than 30 game days"
+   }
+  },
+  "S6": {
+   "name": "Value flat (3%+)",
+   "train": {
+    "bets": 133,
+    "game_days": 48,
+    "days_with_bets": 37,
+    "staked": 1845.0,
+    "profit": -260.04,
+    "roi": -0.1409,
+    "roi_ci95": [
+     -0.3169,
+     0.0356
+    ],
+    "hit_rate": 0.5865,
+    "stated_chance": 0.6555,
+    "mean_price": 1.796,
+    "worst_day": -51.0,
+    "max_drawdown": 360.48,
+    "windows_30_game_days_up": "0 of 19"
+   },
+   "test": {
+    "bets": 69,
+    "game_days": 26,
+    "days_with_bets": 19,
+    "staked": 941.0,
+    "profit": -106.93,
+    "roi": -0.1136,
+    "roi_ci95": [
+     -0.3863,
+     0.1556
+    ],
+    "hit_rate": 0.5362,
+    "stated_chance": 0.6006,
+    "mean_price": 1.922,
+    "worst_day": -50.0,
+    "max_drawdown": 177.63,
+    "windows_30_game_days_up": "fewer than 30 game days"
+   }
+  },
+  "S7": {
+   "name": "Value sized (quarter Kelly)",
+   "train": {
+    "bets": 133,
+    "game_days": 48,
+    "days_with_bets": 37,
+    "staked": 1092.0,
+    "profit": 0.4,
+    "roi": 0.0004,
+    "roi_ci95": [
+     -0.1138,
+     0.1144
+    ],
+    "hit_rate": 0.5865,
+    "stated_chance": 0.6555,
+    "mean_price": 1.796,
+    "worst_day": -20.0,
+    "max_drawdown": 54.86,
+    "windows_30_game_days_up": "4 of 19"
+   },
+   "test": {
+    "bets": 69,
+    "game_days": 26,
+    "days_with_bets": 19,
+    "staked": 515.0,
+    "profit": -32.06,
+    "roi": -0.0622,
+    "roi_ci95": [
+     -0.2642,
+     0.1315
+    ],
+    "hit_rate": 0.5362,
+    "stated_chance": 0.6006,
+    "mean_price": 1.922,
+    "worst_day": -31.5,
+    "max_drawdown": 53.5,
+    "windows_30_game_days_up": "fewer than 30 game days"
+   }
+  },
+  "S8": {
+   "name": "Safe doubles",
+   "train": {
+    "bets": 83,
+    "game_days": 48,
+    "days_with_bets": 46,
+    "staked": 2075.0,
+    "profit": 22.73,
+    "roi": 0.011,
+    "roi_ci95": [
+     -0.067,
+     0.0776
+    ],
+    "hit_rate": 0.9036,
+    "stated_chance": 0.8314,
+    "mean_price": 1.119,
+    "worst_day": -25.0,
+    "max_drawdown": 87.24,
+    "windows_30_game_days_up": "15 of 19"
+   },
+   "test": {
+    "bets": 47,
+    "game_days": 26,
+    "days_with_bets": 26,
+    "staked": 1175.0,
+    "profit": -206.82,
+    "roi": -0.176,
+    "roi_ci95": [
+     -0.2883,
+     -0.0648
+    ],
+    "hit_rate": 0.766,
+    "stated_chance": 0.8384,
+    "mean_price": 1.079,
+    "worst_day": -25.0,
+    "max_drawdown": 214.52,
+    "windows_30_game_days_up": "fewer than 30 game days"
+   }
+  },
+  "S9": {
+   "name": "Safe trebles",
+   "train": {
+    "bets": 41,
+    "game_days": 48,
+    "days_with_bets": 41,
+    "staked": 2050.0,
+    "profit": 149.46,
+    "roi": 0.0729,
+    "roi_ci95": [
+     -0.0513,
+     0.177
+    ],
+    "hit_rate": 0.9024,
+    "stated_chance": 0.7697,
+    "mean_price": 1.186,
+    "worst_day": -50.0,
+    "max_drawdown": 124.25,
+    "windows_30_game_days_up": "19 of 19"
+   },
+   "test": {
+    "bets": 23,
+    "game_days": 26,
+    "days_with_bets": 23,
+    "staked": 1150.0,
+    "profit": -325.01,
+    "roi": -0.2826,
+    "roi_ci95": [
+     -0.5027,
+     -0.0732
+    ],
+    "hit_rate": 0.6522,
+    "stated_chance": 0.7756,
+    "mean_price": 1.119,
+    "worst_day": -50.0,
+    "max_drawdown": 335.55,
+    "windows_30_game_days_up": "fewer than 30 game days"
+   }
+  }
+ },
+ "chosen": {
+  "strategy": "S9",
+  "name": "Safe trebles",
+  "train_roi": 0.0729,
+  "test": {
+   "bets": 23,
+   "game_days": 26,
+   "days_with_bets": 23,
+   "staked": 1150.0,
+   "profit": -325.01,
+   "roi": -0.2826,
+   "roi_ci95": [
+    -0.5027,
+    -0.0732
+   ],
+   "hit_rate": 0.6522,
+   "stated_chance": 0.7756,
+   "mean_price": 1.119,
+   "worst_day": -50.0,
+   "max_drawdown": 335.55,
+   "windows_30_game_days_up": "fewer than 30 game days"
+  },
+  "makes_a_profit": false
+ }
+}
