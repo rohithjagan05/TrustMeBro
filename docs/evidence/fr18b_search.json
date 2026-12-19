@@ -1,0 +1,679 @@
+{
+ "protocol": "docs/FR18B_SEARCH.md (2ce8d40)",
+ "rows": 107162,
+ "last_date": "2026-11-15",
+ "rules": [
+  {
+   "offset_min": 60,
+   "ref": "consensus",
+   "threshold": 0.0,
+   "bets": 1565,
+   "days": 48,
+   "roi": -0.1236,
+   "roi_ci95": [
+    -0.2864,
+    0.0508
+   ],
+   "clv": 0.0282,
+   "clv_ci95": [
+    0.0208,
+    0.0366
+   ],
+   "hit": 0.1751,
+   "stated": 0.211,
+   "mean_price": 14.488,
+   "candidate": false
+  },
+  {
+   "offset_min": 60,
+   "ref": "consensus",
+   "threshold": 0.03,
+   "bets": 1258,
+   "days": 48,
+   "roi": -0.121,
+   "roi_ci95": [
+    -0.3156,
+    0.0874
+   ],
+   "clv": 0.0326,
+   "clv_ci95": [
+    0.0238,
+    0.0421
+   ],
+   "hit": 0.1105,
+   "stated": 0.1481,
+   "mean_price": 16.933,
+   "candidate": false
+  },
+  {
+   "offset_min": 60,
+   "ref": "consensus",
+   "threshold": 0.05,
+   "bets": 1154,
+   "days": 48,
+   "roi": -0.0915,
+   "roi_ci95": [
+    -0.3025,
+    0.1408
+   ],
+   "clv": 0.0343,
+   "clv_ci95": [
+    0.0248,
+    0.0444
+   ],
+   "hit": 0.0945,
+   "stated": 0.1265,
+   "mean_price": 17.848,
+   "candidate": false
+  },
+  {
+   "offset_min": 60,
+   "ref": "consensus",
+   "threshold": 0.08,
+   "bets": 1031,
+   "days": 48,
+   "roi": -0.065,
+   "roi_ci95": [
+    -0.3018,
+    0.1982
+   ],
+   "clv": 0.0359,
+   "clv_ci95": [
+    0.0251,
+    0.0471
+   ],
+   "hit": 0.0737,
+   "stated": 0.1031,
+   "mean_price": 19.074,
+   "candidate": false
+  },
+  {
+   "offset_min": 60,
+   "ref": "pinnacle",
+   "threshold": 0.0,
+   "bets": 1423,
+   "days": 47,
+   "roi": -0.0904,
+   "roi_ci95": [
+    -0.2641,
+    0.0886
+   ],
+   "clv": 0.0271,
+   "clv_ci95": [
+    0.0197,
+    0.0356
+   ],
+   "hit": 0.1715,
+   "stated": 0.2147,
+   "mean_price": 14.388,
+   "candidate": false
+  },
+  {
+   "offset_min": 60,
+   "ref": "pinnacle",
+   "threshold": 0.03,
+   "bets": 1149,
+   "days": 47,
+   "roi": -0.0643,
+   "roi_ci95": [
+    -0.2776,
+    0.157
+   ],
+   "clv": 0.0308,
+   "clv_ci95": [
+    0.0214,
+    0.0414
+   ],
+   "hit": 0.1149,
+   "stated": 0.1516,
+   "mean_price": 16.828,
+   "candidate": false
+  },
+  {
+   "offset_min": 60,
+   "ref": "pinnacle",
+   "threshold": 0.05,
+   "bets": 1049,
+   "days": 47,
+   "roi": -0.0136,
+   "roi_ci95": [
+    -0.2463,
+    0.2236
+   ],
+   "clv": 0.0331,
+   "clv_ci95": [
+    0.0232,
+    0.0443
+   ],
+   "hit": 0.0991,
+   "stated": 0.1265,
+   "mean_price": 17.908,
+   "candidate": false
+  },
+  {
+   "offset_min": 60,
+   "ref": "pinnacle",
+   "threshold": 0.08,
+   "bets": 933,
+   "days": 47,
+   "roi": -0.0105,
+   "roi_ci95": [
+    -0.2685,
+    0.2594
+   ],
+   "clv": 0.0348,
+   "clv_ci95": [
+    0.0243,
+    0.047
+   ],
+   "hit": 0.0772,
+   "stated": 0.1043,
+   "mean_price": 19.221,
+   "candidate": false
+  },
+  {
+   "offset_min": 180,
+   "ref": "consensus",
+   "threshold": 0.0,
+   "bets": 1331,
+   "days": 46,
+   "roi": -0.101,
+   "roi_ci95": [
+    -0.2709,
+    0.0665
+   ],
+   "clv": 0.0302,
+   "clv_ci95": [
+    0.0197,
+    0.0412
+   ],
+   "hit": 0.1743,
+   "stated": 0.2106,
+   "mean_price": 14.617,
+   "candidate": false
+  },
+  {
+   "offset_min": 180,
+   "ref": "consensus",
+   "threshold": 0.03,
+   "bets": 1071,
+   "days": 46,
+   "roi": -0.0694,
+   "roi_ci95": [
+    -0.2849,
+    0.1426
+   ],
+   "clv": 0.035,
+   "clv_ci95": [
+    0.0227,
+    0.0483
+   ],
+   "hit": 0.1148,
+   "stated": 0.1411,
+   "mean_price": 17.05,
+   "candidate": false
+  },
+  {
+   "offset_min": 180,
+   "ref": "consensus",
+   "threshold": 0.05,
+   "bets": 961,
+   "days": 46,
+   "roi": -0.08,
+   "roi_ci95": [
+    -0.3138,
+    0.1501
+   ],
+   "clv": 0.0386,
+   "clv_ci95": [
+    0.0257,
+    0.0526
+   ],
+   "hit": 0.0937,
+   "stated": 0.121,
+   "mean_price": 18.211,
+   "candidate": false
+  },
+  {
+   "offset_min": 180,
+   "ref": "consensus",
+   "threshold": 0.08,
+   "bets": 858,
+   "days": 46,
+   "roi": -0.0371,
+   "roi_ci95": [
+    -0.2974,
+    0.2241
+   ],
+   "clv": 0.0419,
+   "clv_ci95": [
+    0.0273,
+    0.0574
+   ],
+   "hit": 0.0804,
+   "stated": 0.1029,
+   "mean_price": 19.421,
+   "candidate": false
+  },
+  {
+   "offset_min": 180,
+   "ref": "pinnacle",
+   "threshold": 0.0,
+   "bets": 1388,
+   "days": 45,
+   "roi": -0.058,
+   "roi_ci95": [
+    -0.2324,
+    0.1268
+   ],
+   "clv": 0.031,
+   "clv_ci95": [
+    0.0202,
+    0.0426
+   ],
+   "hit": 0.1765,
+   "stated": 0.2136,
+   "mean_price": 14.626,
+   "candidate": false
+  },
+  {
+   "offset_min": 180,
+   "ref": "pinnacle",
+   "threshold": 0.03,
+   "bets": 1108,
+   "days": 45,
+   "roi": -0.0184,
+   "roi_ci95": [
+    -0.2436,
+    0.2109
+   ],
+   "clv": 0.0359,
+   "clv_ci95": [
+    0.0232,
+    0.0498
+   ],
+   "hit": 0.1191,
+   "stated": 0.1439,
+   "mean_price": 17.262,
+   "candidate": false
+  },
+  {
+   "offset_min": 180,
+   "ref": "pinnacle",
+   "threshold": 0.05,
+   "bets": 1004,
+   "days": 45,
+   "roi": -0.0299,
+   "roi_ci95": [
+    -0.2691,
+    0.2173
+   ],
+   "clv": 0.0374,
+   "clv_ci95": [
+    0.0234,
+    0.0524
+   ],
+   "hit": 0.0986,
+   "stated": 0.1229,
+   "mean_price": 18.409,
+   "candidate": false
+  },
+  {
+   "offset_min": 180,
+   "ref": "pinnacle",
+   "threshold": 0.08,
+   "bets": 897,
+   "days": 45,
+   "roi": -0.0319,
+   "roi_ci95": [
+    -0.2974,
+    0.2406
+   ],
+   "clv": 0.0402,
+   "clv_ci95": [
+    0.0257,
+    0.0552
+   ],
+   "hit": 0.0769,
+   "stated": 0.1048,
+   "mean_price": 19.565,
+   "candidate": false
+  },
+  {
+   "offset_min": 540,
+   "ref": "consensus",
+   "threshold": 0.0,
+   "bets": 1168,
+   "days": 44,
+   "roi": -0.0356,
+   "roi_ci95": [
+    -0.2467,
+    0.2272
+   ],
+   "clv": 0.0529,
+   "clv_ci95": [
+    0.0344,
+    0.0707
+   ],
+   "hit": 0.1747,
+   "stated": 0.2095,
+   "mean_price": 14.575,
+   "candidate": false
+  },
+  {
+   "offset_min": 540,
+   "ref": "consensus",
+   "threshold": 0.03,
+   "bets": 953,
+   "days": 44,
+   "roi": 0.0031,
+   "roi_ci95": [
+    -0.2492,
+    0.3155
+   ],
+   "clv": 0.0601,
+   "clv_ci95": [
+    0.0388,
+    0.0802
+   ],
+   "hit": 0.1154,
+   "stated": 0.1446,
+   "mean_price": 16.834,
+   "candidate": false
+  },
+  {
+   "offset_min": 540,
+   "ref": "consensus",
+   "threshold": 0.05,
+   "bets": 872,
+   "days": 44,
+   "roi": 0.0592,
+   "roi_ci95": [
+    -0.2212,
+    0.4019
+   ],
+   "clv": 0.0642,
+   "clv_ci95": [
+    0.0418,
+    0.0852
+   ],
+   "hit": 0.1067,
+   "stated": 0.125,
+   "mean_price": 17.761,
+   "candidate": false
+  },
+  {
+   "offset_min": 540,
+   "ref": "consensus",
+   "threshold": 0.08,
+   "bets": 763,
+   "days": 44,
+   "roi": 0.071,
+   "roi_ci95": [
+    -0.2425,
+    0.4589
+   ],
+   "clv": 0.0717,
+   "clv_ci95": [
+    0.0466,
+    0.0949
+   ],
+   "hit": 0.0813,
+   "stated": 0.1006,
+   "mean_price": 19.064,
+   "candidate": false
+  },
+  {
+   "offset_min": 540,
+   "ref": "pinnacle",
+   "threshold": 0.0,
+   "bets": 1117,
+   "days": 42,
+   "roi": 0.0097,
+   "roi_ci95": [
+    -0.2069,
+    0.2692
+   ],
+   "clv": 0.0531,
+   "clv_ci95": [
+    0.0358,
+    0.0702
+   ],
+   "hit": 0.1773,
+   "stated": 0.2047,
+   "mean_price": 15.012,
+   "candidate": false
+  },
+  {
+   "offset_min": 540,
+   "ref": "pinnacle",
+   "threshold": 0.03,
+   "bets": 932,
+   "days": 42,
+   "roi": -0.0105,
+   "roi_ci95": [
+    -0.2747,
+    0.301
+   ],
+   "clv": 0.0595,
+   "clv_ci95": [
+    0.0399,
+    0.0791
+   ],
+   "hit": 0.1116,
+   "stated": 0.1452,
+   "mean_price": 17.148,
+   "candidate": false
+  },
+  {
+   "offset_min": 540,
+   "ref": "pinnacle",
+   "threshold": 0.05,
+   "bets": 848,
+   "days": 42,
+   "roi": 0.0369,
+   "roi_ci95": [
+    -0.2541,
+    0.3854
+   ],
+   "clv": 0.065,
+   "clv_ci95": [
+    0.0445,
+    0.0857
+   ],
+   "hit": 0.1002,
+   "stated": 0.124,
+   "mean_price": 18.142,
+   "candidate": false
+  },
+  {
+   "offset_min": 540,
+   "ref": "pinnacle",
+   "threshold": 0.08,
+   "bets": 757,
+   "days": 42,
+   "roi": 0.0452,
+   "roi_ci95": [
+    -0.2755,
+    0.4185
+   ],
+   "clv": 0.0667,
+   "clv_ci95": [
+    0.0423,
+    0.092
+   ],
+   "hit": 0.0779,
+   "stated": 0.1021,
+   "mean_price": 19.403,
+   "candidate": false
+  },
+  {
+   "offset_min": 1440,
+   "ref": "consensus",
+   "threshold": 0.0,
+   "bets": 115,
+   "days": 4,
+   "roi": 0.1758,
+   "roi_ci95": [
+    -0.1635,
+    0.9604
+   ],
+   "clv": -0.0123,
+   "clv_ci95": [
+    -0.031,
+    0.0014
+   ],
+   "hit": 0.2522,
+   "stated": 0.2908,
+   "mean_price": 12.456,
+   "candidate": false
+  },
+  {
+   "offset_min": 1440,
+   "ref": "consensus",
+   "threshold": 0.03,
+   "bets": 87,
+   "days": 4,
+   "roi": 0.1958,
+   "roi_ci95": [
+    -0.1307,
+    1.2884
+   ],
+   "clv": -0.012,
+   "clv_ci95": [
+    -0.0316,
+    0.0086
+   ],
+   "hit": 0.1724,
+   "stated": 0.1984,
+   "mean_price": 15.391,
+   "candidate": false
+  },
+  {
+   "offset_min": 1440,
+   "ref": "consensus",
+   "threshold": 0.05,
+   "bets": 78,
+   "days": 4,
+   "roi": 0.1853,
+   "roi_ci95": [
+    -0.0586,
+    1.0655
+   ],
+   "clv": -0.0037,
+   "clv_ci95": [
+    -0.0357,
+    0.0094
+   ],
+   "hit": 0.1538,
+   "stated": 0.1792,
+   "mean_price": 16.505,
+   "candidate": false
+  },
+  {
+   "offset_min": 1440,
+   "ref": "consensus",
+   "threshold": 0.08,
+   "bets": 67,
+   "days": 4,
+   "roi": 0.1752,
+   "roi_ci95": [
+    -0.3924,
+    1.1094
+   ],
+   "clv": 0.0087,
+   "clv_ci95": [
+    -0.015,
+    0.0408
+   ],
+   "hit": 0.1194,
+   "stated": 0.1547,
+   "mean_price": 17.921,
+   "candidate": false
+  },
+  {
+   "offset_min": 1440,
+   "ref": "pinnacle",
+   "threshold": 0.0,
+   "bets": 83,
+   "days": 2,
+   "roi": -0.1275,
+   "roi_ci95": [
+    -0.1446,
+    -0.092
+   ],
+   "clv": -0.0119,
+   "clv_ci95": [
+    -0.0176,
+    0.0139
+   ],
+   "hit": 0.253,
+   "stated": 0.3112,
+   "mean_price": 12.181,
+   "candidate": false
+  },
+  {
+   "offset_min": 1440,
+   "ref": "pinnacle",
+   "threshold": 0.03,
+   "bets": 64,
+   "days": 2,
+   "roi": -0.0676,
+   "roi_ci95": [
+    -0.0935,
+    -0.0215
+   ],
+   "clv": -0.0018,
+   "clv_ci95": [
+    -0.0073,
+    0.0186
+   ],
+   "hit": 0.1875,
+   "stated": 0.2415,
+   "mean_price": 14.756,
+   "candidate": false
+  },
+  {
+   "offset_min": 1440,
+   "ref": "pinnacle",
+   "threshold": 0.05,
+   "bets": 61,
+   "days": 2,
+   "roi": -0.0521,
+   "roi_ci95": [
+    -0.0707,
+    -0.0215
+   ],
+   "clv": 0.0017,
+   "clv_ci95": [
+    -0.0033,
+    0.0186
+   ],
+   "hit": 0.1803,
+   "stated": 0.2288,
+   "mean_price": 15.234,
+   "candidate": false
+  },
+  {
+   "offset_min": 1440,
+   "ref": "pinnacle",
+   "threshold": 0.08,
+   "bets": 51,
+   "days": 2,
+   "roi": 0.0341,
+   "roi_ci95": [
+    0.0069,
+    0.0531
+   ],
+   "clv": 0.0168,
+   "clv_ci95": [
+    0.008,
+    0.045
+   ],
+   "hit": 0.1373,
+   "stated": 0.1883,
+   "mean_price": 17.131,
+   "candidate": true
+  }
+ ]
+}
