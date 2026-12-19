@@ -34,6 +34,9 @@ min_wait_seconds = { default = 0.5, odds = 0.25, historical_odds = 3.0 }
 [cloud]                             # GitHub Actions runs (D2, owner decision 18 Dec 2026)
 settle_utc = ["07:20", "14:20"]      # results and settlement: 12:50 and 19:50 IST
 max_wait_hours = 5                  # the wait job never sleeps longer (GitHub job limit is 6 h)
+results_due_hours = 30              # health: a game this long past tip-off should have its result
+settle_due_hours = 20               # health: settle runs twice a day, so this long without one is a fault
+keepalive_days = 20                 # commit to main when it has been quiet this long (GitHub stops idle public repos at 60)
 
 [early]                             # FR-16 early picks the evening before (owner, 17 Dec 2026)
 hours_before_first_tip = 9          # first try: 9 h before the date's first tip-off (about 20:30 IST for 00:00 UTC tips)

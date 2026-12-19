@@ -41,6 +41,9 @@ def build(out: Path) -> int:
     last = (datetime.now(timezone.utc) - timedelta(hours=5) + timedelta(days=DAYS_AHEAD)).strftime("%Y-%m-%d")
     dates = [d for d in meta["dates"] if d <= last]
     meta["dates"] = dates
+    meta["built_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    health = ROOT / "data" / "health.json"      # cloud.health(): problems a green run can hide (NFR-03)
+    meta["health"] = json.loads(health.read_text(encoding="utf-8")) if health.exists() else None
     write(out / "api" / "meta.json", meta)
     n = 0
     for d in dates:

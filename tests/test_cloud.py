@@ -149,3 +149,37 @@ def test_nfr02_next_run_wakes_for_early_picks_then_inside_the_pick_window(tmp_pa
     assert cloud.next_due(con, _utc("2099-01-01T22:40:00")) == _utc("2099-01-01T22:55:00")
     # too close to tip-off to retry: the next game's window
     assert cloud.next_due(con, _utc("2099-01-01T23:40:00")) == _utc("2099-01-02T01:05:00")
+
+
+def test_nfr03_health_finds_a_failed_job_that_left_the_run_green(tmp_path, monkeypatch):
+    log = tmp_path / "run_log.jsonl"
+    monkeypatch.setattr(cloud, "DATA", tmp_path)
+    monkeypatch.setattr(cloud, "RUNS", tmp_path / "cloud_runs.json")
+    monkeypatch.setattr(cloud, "HEALTH", tmp_path / "health.json")
+    monkeypatch.setitem(cloud.CFG["paths"], "run_log", str(log))       # absolute path: ROOT / it = it
+    log.write_text("\n".join(json.dumps(r) for r in [
+        {"utc": "2099-01-01T09:00:00Z", "job": "decide", "level": "error", "msg": "FAKE old failure"},
+        {"utc": "2099-01-01T10:01:00Z", "job": "decide", "level": "error", "msg": "FAKE no such table"},
+        {"utc": "2099-01-01T10:02:00Z", "job": "board", "level": "gap", "msg": "FAKE gap is not a fault"}]))
+    con = _fake_games_db(tmp_path, [])
+    found = cloud.health(con, _utc("2099-01-01T10:05:00"), since="2099-01-01T10:00:00Z")
+    assert found == ["job decide failed: FAKE no such table"]          # only this run's errors, gaps ignored
+    saved = json.loads((tmp_path / "health.json").read_text())
+    assert saved["ok"] is False and saved["problems"] == found
+
+
+def test_nfr03_health_finds_missing_pick_odds_results_and_settle_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(cloud, "DATA", tmp_path)
+    monkeypatch.setattr(cloud, "RUNS", tmp_path / "cloud_runs.json")
+    monkeypatch.setattr(cloud, "HEALTH", tmp_path / "health.json")
+    con = _fake_games_db(tmp_path, [("FAKE1", "2099-01-01", "2099-01-02T00:00:00Z"),    # tipped, no pick odds
+                                    ("FAKE2", "2098-12-29", "2098-12-30T00:00:00Z"),    # 2.5 days, no result
+                                    ("FAKE3", "2099-01-02", "2099-01-03T00:00:00Z")])   # still to come
+    (tmp_path / "cloud_runs.json").write_text(json.dumps({"last_settle_utc": "2098-12-31T14:20:00+00:00"}))
+    found = cloud.health(con, _utc("2099-01-02T12:00:00"))
+    assert found == ["BBB at AAA tipped off without final pick odds", "1 finished game(s) still without results",
+                     "no settle run since 2098-12-31 14:20 UTC"]
+    con.execute("UPDATE games SET status = 3 WHERE game_id = 'FAKE2'")
+    (tmp_path / "cloud_runs.json").write_text(json.dumps({"last_settle_utc": "2099-01-02T07:20:00+00:00"}))
+    assert cloud.health(con, _utc("2099-01-02T12:00:00")) == ["BBB at AAA tipped off without final pick odds"]
+    assert cloud.health(con, _utc("2099-01-02T19:00:00")) == []      # 19 h later: outside the 18 h look-back

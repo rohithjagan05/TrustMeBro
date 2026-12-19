@@ -48,6 +48,7 @@ jobs:
       - name: Check the secrets are in place
         id: ready
         run: |
+          echo "RUN_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           if [ -z "$STATE_KEY" ]; then echo "::warning::STATE_KEY is not set yet, so nothing runs"; echo "ok=no" >> "$GITHUB_OUTPUT";
           else echo "ok=yes" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
@@ -88,6 +89,13 @@ jobs:
         id: due
         if: always() && steps.pull.outcome == 'success'
         run: echo "next_due=$(python -m nba_edge.cloud next-due)" >> "$GITHUB_OUTPUT"
+      # A job that fails is logged and the others go on, so the run stays green (18 Dec 2026 lost a day that way).
+      # This check finds such failures and missing data; the website shows them and the run is marked failed below.
+      - name: Check the run did its work
+        id: health
+        if: always() && steps.pull.outcome == 'success'
+        continue-on-error: true
+        run: python -m nba_edge.cloud health "$RUN_START"
       - name: Save the encrypted working data
         if: always() && steps.pull.outcome == 'success'
         run: python -m nba_edge.cloud push ${{ steps.group.outputs.archive }}
@@ -102,28 +110,49 @@ jobs:
         id: deploy
         if: always() && steps.pull.outcome == 'success'
         uses: actions/deploy-pages@v4
+      # GitHub stops the timers of a public repository after 60 days without activity, so the cloud makes a small
+      # commit when main has been quiet for keepalive_days (config.toml). Pushes made with this token start no run.
+      - name: Keep the repository active
+        if: always() && steps.pull.outcome == 'success'
+        run: |
+          DAYS=$(python -c "from nba_edge.config import load_config; print(load_config()['cloud']['keepalive_days'])")
+          AGE=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          echo "main last changed $AGE day(s) ago (limit $DAYS)"
+          if [ "$AGE" -ge "$DAYS" ]; then
+            echo "Last keep-alive: $(date -u +%Y-%m-%dT%H:%M:%SZ). Written by the cloud run so GitHub keeps the timers on (NFR-02)." > docs/keepalive.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/keepalive.txt && git commit -qm "NFR-02: keep-alive commit (GitHub stops idle public repositories after 60 days)" \
+              && { git push -q origin HEAD:main || echo "::warning::keep-alive commit not pushed, next run tries again"; }
+          fi
+      - name: Mark the run failed when the check found a problem
+        if: always() && steps.health.outcome == 'failure'
+        run: |
+          echo "::error::The health check found problems (listed above and on the website)"; exit 1
 
   # Waits until the next job is due (at most 5 h), then starts the next run, so the product does not depend on
   # GitHub's timer. Only one wait job exists at a time: a newer one cancels the older. If a run fails before
-  # working out the time, the timer above starts the chain again.
+  # working out the time, it tries again in an hour, and the timer above is a second backstop.
   wait:
     needs: run
-    if: always() && needs.run.outputs.next_due != ''
+    if: always() && needs.run.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 320
     concurrency:
       group: nba-edge-wait
       cancel-in-progress: true
     steps:
-      - name: Sleep until ${{ needs.run.outputs.next_due }} (UTC)
+      - name: Sleep until ${{ needs.run.outputs.next_due || 'an hour from now' }} (UTC)
         run: |
-          WAIT=$(( $(date -d "${{ needs.run.outputs.next_due }}" +%s) - $(date +%s) ))
+          DUE="${{ needs.run.outputs.next_due }}"
+          if [ -z "$DUE" ]; then echo "the run did not say when work is due: trying again in an hour"; WAIT=3600;
+          else WAIT=$(( $(date -d "$DUE" +%s) - $(date +%s) )); fi
           [ "$WAIT" -gt 18000 ] && WAIT=18000
           [ "$WAIT" -gt 0 ] && sleep "$WAIT" || true
       - name: Start the next run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+          curl -fsS --retry 6 --retry-delay 20 --retry-all-errors -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/actions/workflows/run.yml/dispatches" \
             -d '{"ref":"main","inputs":{"group":"auto"}}'

@@ -651,14 +651,28 @@ async function render(enter = false) {
   } catch (e) { showError(e); }
 }
 
+// ---------------------------------------------------------------- cloud health (website only)
+const STALE_HOURS = 8;   // the cloud runs at least every 5 h, so older data means the runs have stopped
+function showHealth() {
+  const m = state.meta, el = $("#health");
+  if (!window.NBA_STATIC || !m.built_utc) { el.hidden = true; return; }
+  const age = (Date.now() - Date.parse(m.built_utc)) / 3.6e6, items = [];
+  if (age > STALE_HOURS) items.push(`The cloud last updated this page ${Math.round(age)} hours ago, so the runs have stopped. Picks below may be out of date.`);
+  for (const p of (m.health && m.health.problems) || []) items.push(p);
+  el.hidden = !items.length;
+  if (items.length) el.innerHTML = `<div class="notice alarm"><span class="dot" aria-hidden="true"></span><div><strong>Something needs fixing.</strong>
+    <ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div></div>`;
+}
+
 (async function init() {
   try {
     state.meta = await api("/api/meta");
+    showHealth();
     go(location.hash.slice(1) || "today", false);
     if (state.meta.today) setDate(state.meta.today);
     else $("#view").innerHTML = empty("No games logged yet", "<p>The logger fills this in as the schedule arrives.</p>");
     requestAnimationFrame(placeInk);
     document.fonts?.ready.then(() => { placeInk(); placeSegInk(); });
-    setInterval(() => { if (!document.hidden) { state.record = state.ledgers = null; state.board = {}; load(); } }, 5 * 60 * 1000);
+    setInterval(async () => { if (!document.hidden) { try { state.meta = await api("/api/meta"); showHealth(); } catch (e) { /* keep the last */ } state.record = state.ledgers = null; state.board = {}; load(); } }, 5 * 60 * 1000);
   } catch (e) { showError(e); }
 })();

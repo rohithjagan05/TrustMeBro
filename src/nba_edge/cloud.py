@@ -14,7 +14,7 @@ Waking up: GitHub's own timer ran only every 3-4 hours on 18-19 Dec 2026, so eac
 next job is due (next-due) and the workflow's wait job sleeps until then and starts the next run itself.
 
 Usage: python -m nba_edge.cloud pull | push [--archive-raw] | seed | check-keys | groups [pick|settle] | settled
-       | next-due
+       | next-due | health [SINCE_UTC]
 """
 from __future__ import annotations
 
@@ -253,6 +253,46 @@ def next_due(con, now: datetime) -> datetime:
     return min(future) if future else now + timedelta(hours=CFG["cloud"]["max_wait_hours"])
 
 
+HEALTH = DATA / "health.json"               # last health check, shown on the website
+
+
+def health(con, now: datetime, since: str | None = None) -> list[str]:
+    """Problems a green run can hide (NFR-03): a job raised (it is logged and the others go on, so the run
+    stays green; 18 Dec 2026 lost a day of virtual bets that way), a game tipped off without final pick odds,
+    a finished game without its result, or no settle run for too long. Writes HEALTH for the website."""
+    import json
+    from datetime import timedelta
+
+    z = lambda t: t.isoformat().replace("+00:00", "Z")
+    problems = []
+    log = ROOT / CFG["paths"]["run_log"]
+    if since and log.exists():
+        seen = set()
+        for line in log.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("level") == "error" and r.get("utc", "") >= since:
+                msg = f"job {r['job']} failed: {r['msg'][:160]}"
+                if msg not in seen:
+                    seen.add(msg)
+                    problems.append(msg)
+    for g in con.execute("""SELECT away, home FROM games g WHERE tip_utc > ? AND tip_utc <= ? AND NOT EXISTS
+                            (SELECT 1 FROM odds_snapshots s WHERE s.game_id = g.game_id AND s.snapshot_type = 'pick')
+                            ORDER BY tip_utc""", (z(now - timedelta(hours=18)), z(now))):
+        problems.append(f"{g['away']} at {g['home']} tipped off without final pick odds")
+    late = con.execute("SELECT COUNT(*) FROM games WHERE status != 3 AND tip_utc > ? AND tip_utc <= ?",
+                       (z(now - timedelta(days=7)), z(now - timedelta(hours=CFG["cloud"]["results_due_hours"])))).fetchone()[0]
+    if late:
+        problems.append(f"{late} finished game(s) still without results")
+    last = json.loads(RUNS.read_text(encoding="utf-8")).get("last_settle_utc") if RUNS.exists() else None
+    if last and now - datetime.fromisoformat(last) > timedelta(hours=CFG["cloud"]["settle_due_hours"]):
+        problems.append(f"no settle run since {last[:16].replace('T', ' ')} UTC")
+    HEALTH.write_text(json.dumps({"checked_utc": z(now), "ok": not problems, "problems": problems}), encoding="utf-8")
+    return problems
+
+
 def mark_settled(now: datetime) -> None:
     import json
     RUNS.write_text(json.dumps({"last_settle_utc": now.isoformat()}), encoding="utf-8")
@@ -277,6 +317,13 @@ if __name__ == "__main__":
         now = datetime.now(timezone.utc)
         due = min(next_due(connect(), now), now + timedelta(hours=CFG["cloud"]["max_wait_hours"]))
         print(due.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    elif cmd == "health":                   # health [SINCE_UTC]: exit 1 when there is a problem
+        from .db import connect
+        found = health(connect(), datetime.now(timezone.utc), sys.argv[2] if len(sys.argv) > 2 else None)
+        for p in found:
+            print(f"::error title=Health::{p}")
+        print("healthy" if not found else f"{len(found)} problem(s)")
+        sys.exit(1 if found else 0)
     elif cmd == "settled":
         mark_settled(datetime.now(timezone.utc))
     else:
