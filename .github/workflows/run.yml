@@ -8,6 +8,9 @@ on:
   schedule:
     - cron: "5,35 * * * *"
     - cron: "20 7,14 * * *"
+  push:                     # new code starts a run at once (and restarts the wake-up chain)
+    branches: [main]
+    paths: ["src/**", "config.toml", "requirements.txt", ".github/workflows/run.yml", "player_aliases.toml"]
   workflow_dispatch:
     inputs:
       group:
